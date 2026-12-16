@@ -2,7 +2,7 @@
 
 Backend for a small checkout app: one product purchase paid by card.
 
-**Status: in progress.** The code today is the project scaffold. The sections below describe the agreed design.
+**Status: in progress.** The domain layer and the use cases are in place and tested with in-memory doubles. The HTTP endpoints, DynamoDB and the gateway adapter are not built yet. The sections below describe the agreed design.
 
 ## 1. Requirements and commands
 
@@ -46,23 +46,55 @@ Reserve stock and move the transaction to `PROCESSING` atomically. Send the char
 
 Card data is not part of this model. Personal data expires: 24 hours if unpaid, 90 days after a final status.
 
+## Domain errors
+
+Use cases return a result instead of throwing. A failed result carries one code:
+
+- `PRODUCT_NOT_FOUND` error: the product does not exist.
+- `TRANSACTION_NOT_FOUND` error: the transaction does not exist.
+- `CUSTOMER_NOT_FOUND` error: the customer does not exist.
+- `DELIVERY_NOT_FOUND` error: the delivery does not exist.
+- `OUT_OF_STOCK` error: no unit is left to reserve.
+- `IDEMPOTENCY_CONFLICT` error: a transaction id was reused with different data.
+- `INVALID_EVENT_SIGNATURE` error: a payment event failed the signature check.
+- `SERVICE_BUSY` error: a temporary failure; the same request can be repeated.
+
+A transaction that ends without approval records why. These status reasons are not request errors:
+
+- `DECLINED` failure reason
+- `VOIDED` failure reason
+- `ERROR` failure reason
+- `GATEWAY_CREDENTIALS` failure reason
+- `REJECTED_BY_GATEWAY` failure reason
+- `NOT_SUBMITTED` failure reason
+
+Known limit: a payment can stay processing, with its unit held, in these cases:
+
+- the gateway outcome is unknown;
+- a charge was rejected, or never created, and both attempts to write that back failed;
+- the send was claimed but never confirmed (a lost response followed by a failed read, or a write that
+  landed after the request ended), so no charge was sent.
+
+Confirm at the gateway that no transaction exists for the reference before releasing it by hand.
+
 ## 6. Design patterns
 
 | Pattern | Problem it solves | Where |
-|---|---|---|
-| Hexagonal | Isolate logic from AWS and gateway | Domain ports |
-| Repository | Data access | One port per entity |
-| Adapter | Gateway API differs from our port | Payment adapter |
-| Unit of Work | Stock, status and delivery change together | `TransactWriteItems` |
-| Idempotent Receiver | Retries and repeated events | Conditional writes |
-| Either/Result | Railway oriented use cases | Domain result type |
-| Timeout | Bounded external calls | Per attempt and overall |
-| Rate Limiter | Public URL | Throttler guard |
+| --- | --- | --- |
+| Ports and adapters | Keeps business rules apart from AWS and the gateway | src/application/use-cases/create-transaction.types.ts:25, src/application/use-cases/list-products.ts:7 |
+| Repository | Data access behind one port per entity | src/application/use-cases/list-products.ts:7, src/application/use-cases/get-product.ts:8 |
+| Unit of Work | Stock, status and delivery change in one atomic write (`CheckoutLedger` port) | src/application/services/claim-submission.types.ts:9, src/application/services/release-reservation.types.ts:6 |
+| Idempotent Receiver | A repeated request does not create or charge twice | src/application/use-cases/create-transaction.ts:81, src/application/use-cases/create-transaction.ts:114 |
+| Result | Errors as values, chained steps | src/application/use-cases/reconcile-transaction.ts:26, src/application/use-cases/create-transaction.ts:40 |
+
+Planned with the adapters and not built yet: Adapter for the gateway, Timeout on external calls, Rate Limiter on the public URL.
 
 ## 7. SOLID
 
-- **SRP** — One use case per operation.
-- **OCP** — Another gateway or store is a new adapter plus one binding.
-- **LSP** — Test doubles satisfy the same ports.
-- **ISP** — Stock ledger separate from repositories.
-- **DIP** — Adapters are imported in the composition root.
+| Principle | Status | How |
+| --- | --- | --- |
+| SRP | APPLIES | Each use case does one operation; src/application/use-cases/reconcile-transaction.ts:62 only settles a processing transaction. |
+| OCP | APPLIES | Another gateway or store is a new implementation of a port, with no change to use cases. |
+| LSP | APPLIES | The in-memory doubles satisfy the same ports; test/integration/checkout-ledger.spec.ts:1 describes the ledger contract. |
+| ISP | APPLIES | The stock ledger is separate from the read repositories. |
+| DIP | APPLIES | Use cases depend on ports and import no adapter. The composition root is src/app.module.ts:9; it binds nothing yet, the wiring arrives with the HTTP layer. |
