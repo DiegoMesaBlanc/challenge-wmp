@@ -1,0 +1,84 @@
+import type { StatusReason } from '../../domain/entities/status-reason.js';
+import type { Transaction } from '../../domain/entities/transaction.js';
+import { releaseReservation } from './release-reservation.js';
+import type {
+  ChargeSubmission,
+  SubmitChargeDependencies,
+} from './submit-charge.types.js';
+
+const release = (
+  dependencies: SubmitChargeDependencies,
+  transaction: Transaction,
+  statusReason: StatusReason,
+) =>
+  releaseReservation(dependencies, {
+    transaction,
+    status: 'ERROR',
+    statusReason,
+    onlyIfUnclaimed: false,
+  });
+
+// Reconciliation cannot retry this release, because the gateway has no charge
+// to look up, so a failed write is attempted once more here.
+const releaseWithoutCharge = async (
+  dependencies: SubmitChargeDependencies,
+  transaction: Transaction,
+  statusReason: StatusReason,
+): Promise<void> => {
+  const released = await release(dependencies, transaction, statusReason);
+  if (!released.ok) await release(dependencies, transaction, statusReason);
+};
+
+// A rejected request releases the unit when the gateway holds no charge for it.
+const resolveRejected = async (
+  dependencies: SubmitChargeDependencies,
+  transaction: Transaction,
+  reference: string,
+): Promise<void> => {
+  const found = await dependencies.gateway.findChargeByReference(reference);
+  if (!found.ok) return;
+
+  if (found.value) await dependencies.applyCharge(transaction, found.value);
+  else {
+    await releaseWithoutCharge(
+      dependencies,
+      transaction,
+      'REJECTED_BY_GATEWAY',
+    );
+  }
+};
+
+// A failed write for an existing charge is retried by the next reconciliation.
+export const submitCharge = async (
+  dependencies: SubmitChargeDependencies,
+  { transaction, reference, customerEmail, card }: ChargeSubmission,
+): Promise<void> => {
+  const outcome = await dependencies.gateway.createCharge({
+    reference,
+    amountInCents: transaction.amounts.totalInCents,
+    currency: transaction.amounts.currency,
+    customerEmail,
+    cardToken: card.cardToken,
+    acceptanceToken: card.acceptanceToken,
+    personalDataToken: card.personalDataToken,
+    installments: card.installments,
+  });
+
+  switch (outcome.kind) {
+    case 'ACCEPTED':
+      await dependencies.applyCharge(transaction, outcome.charge);
+      break;
+    case 'REJECTED_CREDENTIALS':
+      await releaseWithoutCharge(
+        dependencies,
+        transaction,
+        'GATEWAY_CREDENTIALS',
+      );
+      break;
+    case 'REJECTED':
+      await resolveRejected(dependencies, transaction, reference);
+      break;
+    case 'UNKNOWN':
+      break;
+  }
+};
