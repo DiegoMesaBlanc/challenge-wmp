@@ -12,6 +12,9 @@ import type {
   StoreSeed,
 } from './in-memory-store.types.js';
 
+// A write needs a missing record, or would overwrite one. Both stores answer busy.
+const REJECTED_WRITE = Symbol('rejected write');
+
 const byId = <T extends { readonly id: string }>(
   records: readonly T[] = [],
 ): Map<string, T> => new Map(records.map((record) => [record.id, record]));
@@ -26,15 +29,21 @@ export const createInMemoryStore = (seed: StoreSeed = {}): InMemoryStore => {
 
   const run = async <T>(
     operation: StoreOperation,
-    apply: () => T,
+    apply: () => T | typeof REJECTED_WRITE,
   ): Promise<Result<T, DomainError>> => {
     calls.push(operation);
+    const applied = (): Result<T, DomainError> => {
+      const value = apply();
+      return value === REJECTED_WRITE
+        ? err({ code: 'SERVICE_BUSY' })
+        : ok(value as T);
+    };
     const index = failures.findIndex((item) => item.operation === operation);
     const failure = failures[index];
-    if (!failure) return ok(apply());
+    if (!failure) return applied();
     if (failure.after > 0) {
       failures[index] = { ...failure, after: failure.after - 1 };
-      return ok(apply());
+      return applied();
     }
 
     failures.splice(index, 1);
@@ -96,6 +105,7 @@ export const createInMemoryStore = (seed: StoreSeed = {}): InMemoryStore => {
       createPending: ({ transaction, customer }) =>
         run('createPending', () => {
           if (transactions.has(transaction.id)) return 'ALREADY_EXISTS';
+          if (customers.has(customer.id)) return REJECTED_WRITE;
 
           transactions.set(transaction.id, transaction);
           customers.set(customer.id, customer);
@@ -113,6 +123,7 @@ export const createInMemoryStore = (seed: StoreSeed = {}): InMemoryStore => {
             return 'NOT_PENDING';
           }
           if ((products.get(productId)?.stock ?? 0) < 1) return 'OUT_OF_STOCK';
+          if (!customers.has(customerId)) return REJECTED_WRITE;
 
           update(transactionId, () => true, {
             status: 'PROCESSING',
@@ -150,13 +161,17 @@ export const createInMemoryStore = (seed: StoreSeed = {}): InMemoryStore => {
         ),
       release: ({ transaction, onlyIfUnclaimed, ...changes }) =>
         run('release', () => {
-          const applied = update(
-            transaction.id,
-            (stored) =>
-              isProcessing(stored) && !(onlyIfUnclaimed && stored.submittedAt),
-            changes,
-          );
-          if (!applied) return 'NOT_APPLIED';
+          const accepts = (stored: Transaction): boolean =>
+            isProcessing(stored) && !(onlyIfUnclaimed && stored.submittedAt);
+          const stored = transactions.get(transaction.id);
+          if (!stored || !accepts(stored)) return 'NOT_APPLIED';
+          if (
+            !customers.has(transaction.customerId) ||
+            !products.has(transaction.productId)
+          ) {
+            return REJECTED_WRITE;
+          }
+          update(transaction.id, accepts, changes);
 
           expireCustomer(transaction.customerId, changes.expiresAt);
           restock(transaction.productId, 1);
@@ -164,12 +179,19 @@ export const createInMemoryStore = (seed: StoreSeed = {}): InMemoryStore => {
         }),
       approve: ({ transaction, delivery, updatedAt, expiresAt }) =>
         run('approve', () => {
-          const applied = update(transaction.id, isProcessing, {
+          const stored = transactions.get(transaction.id);
+          if (!stored || !isProcessing(stored)) return 'NOT_APPLIED';
+          if (
+            !customers.has(transaction.customerId) ||
+            deliveries.has(delivery.id)
+          ) {
+            return REJECTED_WRITE;
+          }
+          update(transaction.id, isProcessing, {
             status: 'APPROVED',
             updatedAt,
             expiresAt,
           });
-          if (!applied) return 'NOT_APPLIED';
 
           expireCustomer(transaction.customerId, expiresAt);
           deliveries.set(delivery.id, delivery);

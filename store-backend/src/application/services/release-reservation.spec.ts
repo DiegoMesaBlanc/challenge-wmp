@@ -2,12 +2,18 @@ import { describe, expect, test } from '@jest/globals';
 import { releaseReservation } from './release-reservation.js';
 import { createInMemoryStore } from '../../testing/in-memory-store.js';
 import { createFakeClock } from '../../testing/fake-clock.js';
-import { aReservedTransaction } from '../../testing/fixtures.js';
+import {
+  aCustomer,
+  aProduct,
+  aReservedTransaction,
+} from '../../testing/fixtures.js';
 import type { ReleaseReservationDependencies } from './release-reservation.types.js';
 
 describe('releaseReservation', () => {
   test('calls ledger.release with clock.now and finalExpiry', async () => {
     const store = createInMemoryStore({
+      products: [aProduct()],
+      customers: [aCustomer()],
       transactions: [aReservedTransaction({ id: 'tx-1' })],
     });
     const clock = createFakeClock('2026-01-10T12:00:00.000Z');
@@ -31,6 +37,8 @@ describe('releaseReservation', () => {
 
   test('returns ok(undefined) when ledger.release succeeds', async () => {
     const store = createInMemoryStore({
+      products: [aProduct()],
+      customers: [aCustomer()],
       transactions: [aReservedTransaction({ id: 'tx-1' })],
     });
     const clock = createFakeClock();
@@ -50,6 +58,8 @@ describe('releaseReservation', () => {
 
   test('returns error when ledger.release fails', async () => {
     const store = createInMemoryStore({
+      products: [aProduct()],
+      customers: [aCustomer()],
       transactions: [aReservedTransaction({ id: 'tx-1' })],
     });
     store.fail('release');

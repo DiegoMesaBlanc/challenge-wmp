@@ -3,7 +3,11 @@ import { claimSubmission } from './claim-submission.js';
 import { createInMemoryStore } from '../../testing/in-memory-store.js';
 import { createFakeClock } from '../../testing/fake-clock.js';
 import { createFakeIds } from '../../testing/fake-ids.js';
-import { aReservedTransaction } from '../../testing/fixtures.js';
+import {
+  aCustomer,
+  aProduct,
+  aReservedTransaction,
+} from '../../testing/fixtures.js';
 import type { ClaimSubmissionDependencies } from './claim-submission.types.js';
 
 describe('claimSubmission', () => {
@@ -91,7 +95,11 @@ describe('claimSubmission', () => {
 
   test('reports a reservation released while it was being claimed', async () => {
     const reserved = aReservedTransaction();
-    const store = createInMemoryStore({ transactions: [reserved] });
+    const store = createInMemoryStore({
+      products: [aProduct()],
+      customers: [aCustomer()],
+      transactions: [reserved],
+    });
     const clock = createFakeClock();
     const result = await claimSubmission(
       {

@@ -378,17 +378,35 @@ describe('processPayment', () => {
     expect(fake.requests).toHaveLength(0);
   });
 
-  test.each([
-    ['TRANSACTION_NOT_FOUND', 'transactions'],
-    ['CUSTOMER_NOT_FOUND', 'customers'],
-  ] as const)('answers %s without charging', async (code, records) => {
+  test('answers TRANSACTION_NOT_FOUND without charging', async () => {
     const { store, fake, pay } = setup();
-    store.data[records].clear();
+    store.data.transactions.clear();
 
     await expect(pay(command)).resolves.toEqual({
       ok: false,
-      error: { code },
+      error: { code: 'TRANSACTION_NOT_FOUND' },
     });
     expect(fake.requests).toHaveLength(0);
+  });
+
+  test('answers CUSTOMER_NOT_FOUND without charging', async () => {
+    const { store, fake, pay } = setup();
+    store.data.transactions.set('tx-1', aReservedTransaction());
+    store.data.customers.clear();
+
+    await expect(pay(command)).resolves.toEqual({
+      ok: false,
+      error: { code: 'CUSTOMER_NOT_FOUND' },
+    });
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  test('takes no unit when the customer of a pending transaction is gone', async () => {
+    const { store, fake, pay, stock } = setup();
+    store.data.customers.clear();
+
+    await expect(pay(command)).resolves.toEqual(busy);
+    expect(fake.requests).toHaveLength(0);
+    expect(stock()).toBe(10);
   });
 });
