@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { describe, test, expect, beforeEach } from '@jest/globals';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 
@@ -15,7 +16,7 @@ describe('AppController', () => {
   });
 
   describe('root', () => {
-    it('should return "Hello World!"', () => {
+    test('should return "Hello World!"', () => {
       expect(appController.getHello()).toBe('Hello World!');
     });
   });
