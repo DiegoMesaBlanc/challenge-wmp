@@ -1,14 +1,14 @@
 import { configure } from '@codegenie/serverless-express';
 import { NestFactory } from '@nestjs/core';
 
-import type { Callback, Context, Handler } from 'aws-lambda';
+import type { Context, Handler } from 'aws-lambda';
 
 import { AppModule } from './app.module.js';
 
-let server: Handler;
+let serverPromise: Promise<Handler> | undefined;
 
 const bootstrap = async (): Promise<Handler> => {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { abortOnError: false });
 
   await app.init();
 
@@ -19,12 +19,14 @@ const bootstrap = async (): Promise<Handler> => {
   });
 };
 
-export const handler: Handler = async (
-  event: any,
-  context: Context,
-  callback: Callback,
-) => {
-  server = server ?? (await bootstrap());
+export const handler: Handler = async (event: unknown, context: Context) => {
+  // A failed start is not cached, so the next invocation tries again.
+  serverPromise ??= bootstrap().catch((error: unknown) => {
+    serverPromise = undefined;
+    throw error;
+  });
 
-  return server(event, context, callback);
+  const server = await serverPromise;
+
+  return server(event, context, () => undefined);
 };

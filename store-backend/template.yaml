@@ -8,7 +8,7 @@ Resources:
     Properties:
       CodeUri: .
       Handler: dist/lambda.handler
-      Runtime: nodejs22.x
+      Runtime: nodejs24.x
       MemorySize: 512
       Timeout: 20
       Environment:
