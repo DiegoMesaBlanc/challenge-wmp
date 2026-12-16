@@ -1,3 +1,5 @@
+import type { GATEWAY_OPERATION } from './gateway-operations.js';
+
 export interface PaymentGatewaySettings {
   // Base URL without a trailing slash.
   readonly apiUrl: string;
@@ -8,7 +10,7 @@ export interface PaymentGatewaySettings {
 
 // What may be logged: no message, URL, body or key.
 export interface GatewayFailure {
-  readonly operation: 'CREATE' | 'FIND';
+  readonly operation: (typeof GATEWAY_OPERATION)[keyof typeof GATEWAY_OPERATION];
   readonly name: string;
   readonly httpStatusCode?: number;
 }

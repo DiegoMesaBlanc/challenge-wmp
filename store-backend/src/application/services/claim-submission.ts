@@ -7,6 +7,8 @@ import type {
   ClaimSubmissionDependencies,
   SubmissionClaim,
 } from './claim-submission.types.js';
+import { DOMAIN_ERROR } from '../../domain/errors/domain-error-codes.js';
+import { CLAIM_RESULT } from '../../domain/ports/ledger-results.js';
 
 // Leaves room for the gateway call inside the function timeout.
 const SUBMIT_BUDGET_MS = 8000;
@@ -20,7 +22,7 @@ const attemptClaim = async (
   attempts: number,
 ): Promise<Result<SubmissionClaim, DomainError>> => {
   const { clock, ledger, transactions } = dependencies;
-  const busy = err({ code: 'SERVICE_BUSY' as const });
+  const busy = err({ code: DOMAIN_ERROR.SERVICE_BUSY });
   const now = clock.now();
   if (now.getTime() - startedAt.getTime() >= SUBMIT_BUDGET_MS) return busy;
 
@@ -29,7 +31,7 @@ const attemptClaim = async (
     submitClaimId,
     submittedAt: now.toISOString(),
   });
-  if (written.ok && written.value === 'CLAIMED') {
+  if (written.ok && written.value === CLAIM_RESULT.CLAIMED) {
     return ok({ transaction, owned: true });
   }
 

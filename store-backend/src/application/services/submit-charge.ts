@@ -5,6 +5,7 @@ import type {
   ChargeSubmission,
   SubmitChargeDependencies,
 } from './submit-charge.types.js';
+import { CHARGE_OUTCOME } from '../../domain/ports/charge-outcome-kinds.js';
 
 const release = (
   dependencies: SubmitChargeDependencies,
@@ -72,20 +73,20 @@ export const submitCharge = async (
   });
 
   switch (outcome.kind) {
-    case 'ACCEPTED':
+    case CHARGE_OUTCOME.ACCEPTED:
       await dependencies.applyCharge(transaction, outcome.charge);
       break;
-    case 'REJECTED_CREDENTIALS':
+    case CHARGE_OUTCOME.REJECTED_CREDENTIALS:
       await releaseWithoutCharge(
         dependencies,
         transaction,
         'GATEWAY_CREDENTIALS',
       );
       break;
-    case 'REJECTED':
+    case CHARGE_OUTCOME.REJECTED:
       await resolveRejected(dependencies, transaction, reference);
       break;
-    case 'UNKNOWN':
+    case CHARGE_OUTCOME.UNKNOWN:
       break;
   }
 };

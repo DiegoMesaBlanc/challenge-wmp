@@ -8,6 +8,14 @@ import {
   takeUnit,
 } from './ledger-items.js';
 import type { PersistenceContext } from './persistence.types.js';
+import {
+  APPROVE_RESULT,
+  ATTACH_RESULT,
+  CLAIM_RESULT,
+  CREATE_RESULT,
+  RELEASE_RESULT,
+  RESERVE_RESULT,
+} from '../../../domain/ports/ledger-results.js';
 
 export const createCheckoutLedger = (
   context: PersistenceContext,
@@ -19,8 +27,8 @@ export const createCheckoutLedger = (
       writeAll(
         context,
         [newRecord(transactions, transaction), newRecord(customers, customer)],
-        'CREATED' as const,
-        ([taken]) => (taken ? ('ALREADY_EXISTS' as const) : undefined),
+        CREATE_RESULT.CREATED,
+        ([taken]) => (taken ? CREATE_RESULT.ALREADY_EXISTS : undefined),
       ),
 
     reserve: ({
@@ -52,10 +60,10 @@ export const createCheckoutLedger = (
           takeUnit(products, productId),
           customerExpiry(customers, customerId),
         ],
-        'RESERVED' as const,
+        RESERVE_RESULT.RESERVED,
         ([notPending, noStock]) => {
-          if (notPending) return 'NOT_PENDING' as const;
-          return noStock ? ('OUT_OF_STOCK' as const) : undefined;
+          if (notPending) return RESERVE_RESULT.NOT_PENDING;
+          return noStock ? RESERVE_RESULT.OUT_OF_STOCK : undefined;
         },
       ),
 
@@ -76,8 +84,8 @@ export const createCheckoutLedger = (
             ':at': submittedAt,
           },
         },
-        'CLAIMED' as const,
-        'NOT_CLAIMABLE' as const,
+        CLAIM_RESULT.CLAIMED,
+        CLAIM_RESULT.NOT_CLAIMABLE,
       ),
 
     attachGatewayTransaction: ({
@@ -100,8 +108,8 @@ export const createCheckoutLedger = (
             ':at': updatedAt,
           },
         },
-        'SAVED' as const,
-        'NOT_PROCESSING' as const,
+        ATTACH_RESULT.SAVED,
+        ATTACH_RESULT.NOT_PROCESSING,
       ),
 
     release: ({
@@ -137,8 +145,8 @@ export const createCheckoutLedger = (
           returnUnit(products, transaction.productId),
           customerExpiry(customers, transaction.customerId, expiresAt),
         ],
-        'RELEASED' as const,
-        ([refused]) => (refused ? ('NOT_APPLIED' as const) : undefined),
+        RELEASE_RESULT.RELEASED,
+        ([refused]) => (refused ? RELEASE_RESULT.NOT_APPLIED : undefined),
       ),
 
     approve: ({ transaction, delivery, updatedAt, expiresAt }) =>
@@ -164,8 +172,8 @@ export const createCheckoutLedger = (
           newRecord(deliveries, delivery),
           customerExpiry(customers, transaction.customerId, expiresAt),
         ],
-        'APPROVED' as const,
-        ([refused]) => (refused ? ('NOT_APPLIED' as const) : undefined),
+        APPROVE_RESULT.APPROVED,
+        ([refused]) => (refused ? APPROVE_RESULT.NOT_APPLIED : undefined),
       ),
   };
 };

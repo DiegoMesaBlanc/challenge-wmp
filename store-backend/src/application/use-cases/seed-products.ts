@@ -1,6 +1,7 @@
 import type { ProductCatalog } from '../../domain/ports/product-catalog.js';
 import { ok } from '../../domain/result/result.js';
 import type { SeedProducts, SeedSummary } from './seed-products.types.js';
+import { CATALOG_RESULT } from '../../domain/ports/catalog-results.js';
 
 export const seedProducts =
   (catalog: ProductCatalog): SeedProducts =>
@@ -13,7 +14,7 @@ export const seedProducts =
       if (!written.ok) return written;
 
       summary =
-        written.value === 'ADDED'
+        written.value === CATALOG_RESULT.ADDED
           ? { ...summary, added: summary.added + 1 }
           : { ...summary, kept: summary.kept + 1 };
     }

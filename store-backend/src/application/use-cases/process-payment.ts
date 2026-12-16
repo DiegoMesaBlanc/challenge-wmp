@@ -13,6 +13,8 @@ import type {
   ProcessPaymentDependencies,
 } from './process-payment.types.js';
 import { submitCharge } from '../services/submit-charge.js';
+import { DOMAIN_ERROR } from '../../domain/errors/domain-error-codes.js';
+import { RESERVE_RESULT } from '../../domain/ports/ledger-results.js';
 
 const ensureReserved = async (
   { ledger, clock, ids, transactions }: ProcessPaymentDependencies,
@@ -27,14 +29,14 @@ const ensureReserved = async (
     gatewayReference: buildGatewayReference(transaction.id, ids.generate()),
     reservedAt: clock.now().toISOString(),
   });
-  if (reserved.ok && reserved.value === 'OUT_OF_STOCK') {
-    return err({ code: 'OUT_OF_STOCK' });
+  if (reserved.ok && reserved.value === RESERVE_RESULT.OUT_OF_STOCK) {
+    return err({ code: DOMAIN_ERROR.OUT_OF_STOCK });
   }
 
   // The stored state decides, also when the write reported a failure.
   const read = await transactions.findById(transaction.id);
   if (!read.ok || !read.value || read.value.status === 'PENDING') {
-    return err({ code: 'SERVICE_BUSY' });
+    return err({ code: DOMAIN_ERROR.SERVICE_BUSY });
   }
   return ok(read.value);
 };
@@ -47,11 +49,11 @@ const submitOnce = async (
 ): Promise<Result<Transaction, DomainError>> => {
   const { gatewayReference, submittedAt, status } = transaction;
   if (isFinalStatus(status) || submittedAt) return ok(transaction);
-  if (!gatewayReference) return err({ code: 'SERVICE_BUSY' });
+  if (!gatewayReference) return err({ code: DOMAIN_ERROR.SERVICE_BUSY });
 
   const customer = requireFound(
     await dependencies.customers.findById(transaction.customerId),
-    'CUSTOMER_NOT_FOUND',
+    DOMAIN_ERROR.CUSTOMER_NOT_FOUND,
   );
   if (!customer.ok) return err(customer.error);
 

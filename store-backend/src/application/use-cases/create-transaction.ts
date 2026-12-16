@@ -12,6 +12,8 @@ import type {
   CreateTransactionCommand,
   CreateTransactionDependencies,
 } from './create-transaction.types.js';
+import { DOMAIN_ERROR } from '../../domain/errors/domain-error-codes.js';
+import { CREATE_RESULT } from '../../domain/ports/ledger-results.js';
 
 const isSameRequest = (
   command: CreateTransactionCommand,
@@ -40,7 +42,7 @@ const replay = async (
   andThen(customers.findById(existing.customerId), (customer) =>
     customer && isSameRequest(command, existing, customer)
       ? ok(existing)
-      : err({ code: 'IDEMPOTENCY_CONFLICT' as const }),
+      : err({ code: DOMAIN_ERROR.IDEMPOTENCY_CONFLICT }),
   );
 
 const build = (
@@ -79,7 +81,7 @@ const replayConcurrent = async (
     (existing) =>
       existing
         ? replay(dependencies, command, existing)
-        : err({ code: 'SERVICE_BUSY' as const }),
+        : err({ code: DOMAIN_ERROR.SERVICE_BUSY }),
   );
 
 const createNew = async (
@@ -88,15 +90,15 @@ const createNew = async (
 ): Promise<Result<Transaction, DomainError>> => {
   const product = requireFound(
     await dependencies.products.findById(command.productId),
-    'PRODUCT_NOT_FOUND',
+    DOMAIN_ERROR.PRODUCT_NOT_FOUND,
   );
   if (!product.ok) return err(product.error);
-  if (product.value.stock < 1) return err({ code: 'OUT_OF_STOCK' });
+  if (product.value.stock < 1) return err({ code: DOMAIN_ERROR.OUT_OF_STOCK });
 
   const records = build(dependencies, command, product.value);
 
   return andThen(dependencies.ledger.createPending(records), (written) =>
-    written === 'CREATED'
+    written === CREATE_RESULT.CREATED
       ? ok(records.transaction)
       : replayConcurrent(dependencies, command),
   );

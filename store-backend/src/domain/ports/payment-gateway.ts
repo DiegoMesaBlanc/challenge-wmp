@@ -2,6 +2,7 @@ import type { Currency } from '../entities/currency.js';
 import type { TransactionStatus } from '../entities/transaction-status.js';
 import type { Result } from '../result/result.types.js';
 import type { DomainError } from '../errors/domain-error.js';
+import type { CHARGE_OUTCOME } from './charge-outcome-kinds.js';
 
 export interface GatewayCharge {
   readonly id: string;
@@ -24,10 +25,13 @@ export interface ChargeRequest {
 }
 
 export type ChargeOutcome =
-  | { readonly kind: 'ACCEPTED'; readonly charge: GatewayCharge }
-  | { readonly kind: 'REJECTED_CREDENTIALS' }
-  | { readonly kind: 'REJECTED' }
-  | { readonly kind: 'UNKNOWN' };
+  | {
+      readonly kind: typeof CHARGE_OUTCOME.ACCEPTED;
+      readonly charge: GatewayCharge;
+    }
+  | { readonly kind: typeof CHARGE_OUTCOME.REJECTED_CREDENTIALS }
+  | { readonly kind: typeof CHARGE_OUTCOME.REJECTED }
+  | { readonly kind: typeof CHARGE_OUTCOME.UNKNOWN };
 
 export interface PaymentGateway {
   createCharge(request: ChargeRequest): Promise<ChargeOutcome>;

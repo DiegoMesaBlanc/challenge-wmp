@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import type { PaymentEventVerifier } from '../../../domain/ports/payment-event-verifier.js';
 import { err, ok } from '../../../domain/result/result.js';
+import { DOMAIN_ERROR } from '../../../domain/errors/domain-error-codes.js';
 
 // Loose objects: the checksum reads fields that are not listed here.
 const event = z.object({
@@ -40,7 +41,7 @@ export const createPaymentEventVerifier = (
   eventsSecret: string,
 ): PaymentEventVerifier => ({
   verify: (payload) => {
-    const rejected = err({ code: 'INVALID_EVENT_SIGNATURE' as const });
+    const rejected = err({ code: DOMAIN_ERROR.INVALID_EVENT_SIGNATURE });
     const parsed = event.safeParse(payload);
     if (!parsed.success) return rejected;
 

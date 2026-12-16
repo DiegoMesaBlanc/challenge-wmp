@@ -1,0 +1,30 @@
+export const CREATE_RESULT = {
+  CREATED: 'CREATED',
+  ALREADY_EXISTS: 'ALREADY_EXISTS',
+} as const;
+
+export const RESERVE_RESULT = {
+  RESERVED: 'RESERVED',
+  NOT_PENDING: 'NOT_PENDING',
+  OUT_OF_STOCK: 'OUT_OF_STOCK',
+} as const;
+
+export const CLAIM_RESULT = {
+  CLAIMED: 'CLAIMED',
+  NOT_CLAIMABLE: 'NOT_CLAIMABLE',
+} as const;
+
+export const ATTACH_RESULT = {
+  SAVED: 'SAVED',
+  NOT_PROCESSING: 'NOT_PROCESSING',
+} as const;
+
+export const RELEASE_RESULT = {
+  RELEASED: 'RELEASED',
+  NOT_APPLIED: 'NOT_APPLIED',
+} as const;
+
+export const APPROVE_RESULT = {
+  APPROVED: 'APPROVED',
+  NOT_APPLIED: 'NOT_APPLIED',
+} as const;

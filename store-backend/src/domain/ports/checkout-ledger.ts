@@ -5,6 +5,14 @@ import type { Customer } from '../entities/customer.js';
 import type { Delivery } from '../entities/delivery.js';
 import type { Result } from '../result/result.types.js';
 import type { DomainError } from '../errors/domain-error.js';
+import type {
+  APPROVE_RESULT,
+  ATTACH_RESULT,
+  CLAIM_RESULT,
+  CREATE_RESULT,
+  RELEASE_RESULT,
+  RESERVE_RESULT,
+} from './ledger-results.js';
 
 export interface CreatePendingInput {
   readonly transaction: Transaction;
@@ -47,34 +55,33 @@ export interface ApproveInput {
   readonly expiresAt: number;
 }
 
+type CreateResult = (typeof CREATE_RESULT)[keyof typeof CREATE_RESULT];
+type ReserveResult = (typeof RESERVE_RESULT)[keyof typeof RESERVE_RESULT];
+type ClaimResult = (typeof CLAIM_RESULT)[keyof typeof CLAIM_RESULT];
+type AttachResult = (typeof ATTACH_RESULT)[keyof typeof ATTACH_RESULT];
+type ReleaseResult = (typeof RELEASE_RESULT)[keyof typeof RELEASE_RESULT];
+type ApproveResult = (typeof APPROVE_RESULT)[keyof typeof APPROVE_RESULT];
+
 // Every method is one atomic write. A condition that does not hold is returned
 // as a value and leaves all records unchanged.
 export interface CheckoutLedger {
   // Requires an unused transaction id.
   createPending(
     input: CreatePendingInput,
-  ): Promise<Result<'CREATED' | 'ALREADY_EXISTS', DomainError>>;
+  ): Promise<Result<CreateResult, DomainError>>;
   // Requires PENDING, reported before a missing unit. Takes one unit and removes
   // the expiry of the transaction and its customer.
-  reserve(
-    input: ReserveInput,
-  ): Promise<Result<'RESERVED' | 'NOT_PENDING' | 'OUT_OF_STOCK', DomainError>>;
+  reserve(input: ReserveInput): Promise<Result<ReserveResult, DomainError>>;
   // Requires PROCESSING and no earlier claim.
-  claim(
-    input: ClaimInput,
-  ): Promise<Result<'CLAIMED' | 'NOT_CLAIMABLE', DomainError>>;
+  claim(input: ClaimInput): Promise<Result<ClaimResult, DomainError>>;
   // Requires PROCESSING.
   attachGatewayTransaction(
     input: AttachGatewayTransactionInput,
-  ): Promise<Result<'SAVED' | 'NOT_PROCESSING', DomainError>>;
+  ): Promise<Result<AttachResult, DomainError>>;
   // Requires PROCESSING, and no claim when onlyIfUnclaimed. Returns the unit and
   // sets the expiry of the transaction and its customer.
-  release(
-    input: ReleaseInput,
-  ): Promise<Result<'RELEASED' | 'NOT_APPLIED', DomainError>>;
+  release(input: ReleaseInput): Promise<Result<ReleaseResult, DomainError>>;
   // Requires PROCESSING. Stores the delivery and sets the expiry of the
   // transaction and its customer.
-  approve(
-    input: ApproveInput,
-  ): Promise<Result<'APPROVED' | 'NOT_APPLIED', DomainError>>;
+  approve(input: ApproveInput): Promise<Result<ApproveResult, DomainError>>;
 }

@@ -16,8 +16,12 @@ import type {
   GatewayReply,
   PaymentGatewaySettings,
 } from './payment.types.js';
+import { DOMAIN_ERROR } from '../../../domain/errors/domain-error-codes.js';
+import { CHARGE_OUTCOME } from '../../../domain/ports/charge-outcome-kinds.js';
+import { GATEWAY_OPERATION } from './gateway-operations.js';
 
 const READ_LIMIT_MS = 5000;
+const PAYMENT_METHOD = 'CARD';
 
 const integritySignature = (
   { reference, amountInCents, currency }: ChargeRequest,
@@ -34,7 +38,7 @@ const toBody = (request: ChargeRequest, secret: string) => ({
   currency: request.currency,
   customer_email: request.customerEmail,
   payment_method: {
-    type: 'CARD',
+    type: PAYMENT_METHOD,
     token: request.cardToken,
     installments: request.installments,
   },
@@ -44,17 +48,20 @@ const toBody = (request: ChargeRequest, secret: string) => ({
 
 // Only a clear refusal counts: a timeout or a conflict may have left a charge.
 const toRefusal = (status: number): ChargeOutcome => {
-  if (status === 401 || status === 403) return { kind: 'REJECTED_CREDENTIALS' };
+  if (status === 401 || status === 403)
+    return { kind: CHARGE_OUTCOME.REJECTED_CREDENTIALS };
 
   const refused =
     status >= 400 && status < 500 && status !== 408 && status !== 409;
-  return refused ? { kind: 'REJECTED' } : { kind: 'UNKNOWN' };
+  return refused
+    ? { kind: CHARGE_OUTCOME.REJECTED }
+    : { kind: CHARGE_OUTCOME.UNKNOWN };
 };
 
 export const createPaymentGateway = (
   settings: PaymentGatewaySettings,
 ): PaymentGateway => {
-  const busy = err({ code: 'SERVICE_BUSY' as const });
+  const busy = err({ code: DOMAIN_ERROR.SERVICE_BUSY });
 
   const send = async (
     operation: GatewayFailure['operation'],
@@ -93,21 +100,21 @@ export const createPaymentGateway = (
     path: string,
     schema: z.ZodType<T>,
   ): Promise<Result<T, DomainError>> => {
-    const reply = await send('FIND', path, {}, READ_LIMIT_MS);
+    const reply = await send(GATEWAY_OPERATION.FIND, path, {}, READ_LIMIT_MS);
     if (!reply) return busy;
 
     const parsed =
       reply.status === 200 ? schema.safeParse(reply.body) : undefined;
     if (parsed?.success) return ok(parsed.data);
 
-    reportReply('FIND', reply);
+    reportReply(GATEWAY_OPERATION.FIND, reply);
     return busy;
   };
 
   return {
     createCharge: async (request) => {
       const reply = await send(
-        'CREATE',
+        GATEWAY_OPERATION.CREATE,
         '/transactions',
         {
           method: 'POST',
@@ -116,17 +123,17 @@ export const createPaymentGateway = (
         },
         request.timeLimitMs,
       );
-      if (!reply) return { kind: 'UNKNOWN' };
+      if (!reply) return { kind: CHARGE_OUTCOME.UNKNOWN };
 
       const accepted =
         reply.status >= 200 && reply.status < 300
           ? chargeReply.safeParse(reply.body)
           : undefined;
       if (accepted?.success) {
-        return { kind: 'ACCEPTED', charge: accepted.data.data };
+        return { kind: CHARGE_OUTCOME.ACCEPTED, charge: accepted.data.data };
       }
 
-      reportReply('CREATE', reply);
+      reportReply(GATEWAY_OPERATION.CREATE, reply);
       return toRefusal(reply.status);
     },
 
@@ -148,7 +155,7 @@ export const createPaymentGateway = (
           if (found || data.length === 0) return ok(found);
 
           settings.reportFailure({
-            operation: 'FIND',
+            operation: GATEWAY_OPERATION.FIND,
             name: 'UnmatchedReference',
           });
           return busy;
