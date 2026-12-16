@@ -2,7 +2,7 @@
 
 Backend for a small checkout app: one product purchase paid by card.
 
-**Status: in progress.** The domain layer, the use cases and the DynamoDB adapters are in place. The HTTP endpoints and the gateway adapter are not built yet, so nothing is connected to the running application. The sections below describe the agreed design.
+**Status: in progress.** The domain layer, the use cases, the DynamoDB and payment gateway adapters and the configuration loader are in place. The HTTP endpoints are not built yet, so nothing is connected to the running application. The sections below describe the agreed design.
 
 ## 1. Requirements and commands
 
@@ -16,6 +16,8 @@ yarn test:cov
 yarn lint
 yarn build
 ```
+
+The settings are listed in `.env.example`. In AWS the three payment secrets are read from Parameter Store.
 
 The integration tests need [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.html). They refuse any endpoint that is not on this machine.
 
@@ -85,17 +87,17 @@ Confirm at the gateway that no transaction exists for the reference before relea
 
 ## 6. Design patterns
 
-| Pattern             | Problem it solves                                                                                      | Where                                                                                                                |
-| ------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| Ports and adapters  | Keeps business rules apart from AWS and the gateway                                                    | src/application/use-cases/create-transaction.types.ts:25, src/application/use-cases/list-products.ts:7               |
-| Repository          | Data access behind one port per entity                                                                 | src/application/use-cases/list-products.ts:7, src/application/use-cases/get-product.ts:8                             |
-| Unit of Work        | Stock, status and delivery change in one atomic write (`CheckoutLedger` port)                          | src/application/services/claim-submission.types.ts:9, src/application/services/release-reservation.types.ts:6        |
-| Idempotent Receiver | A repeated request does not create or charge twice                                                     | src/application/use-cases/create-transaction.ts:81, src/application/use-cases/create-transaction.ts:114              |
-| Result              | Errors as values, chained steps                                                                        | src/application/use-cases/reconcile-transaction.ts:26, src/application/use-cases/create-transaction.ts:40            |
-| Adapter             | DynamoDB calls satisfy the domain ports                                                                | src/adapters/outbound/persistence/checkout-ledger.ts:12, src/adapters/outbound/persistence/product-catalog.ts:5      |
-| Timeout             | A 4-second deadline ends every DynamoDB call; shorter connect and response limits end an attempt early | src/adapters/outbound/persistence/record-repository.ts:12, src/adapters/outbound/persistence/conditional-write.ts:40 |
+| Pattern             | Problem it solves                                                                                 | Where                                                                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Ports and adapters  | Keeps business rules apart from AWS and the gateway                                               | src/application/use-cases/create-transaction.types.ts:25, src/application/use-cases/list-products.ts:7                                                       |
+| Repository          | Data access behind one port per entity                                                            | src/application/use-cases/list-products.ts:7, src/application/use-cases/get-product.ts:8                                                                     |
+| Unit of Work        | Stock, status and delivery change in one atomic write (`CheckoutLedger` port)                     | src/application/services/claim-submission.types.ts:9, src/application/services/release-reservation.types.ts:6                                                |
+| Idempotent Receiver | A repeated request does not create or charge twice                                                | src/application/use-cases/create-transaction.ts:81, src/application/use-cases/create-transaction.ts:114                                                      |
+| Result              | Errors as values, chained steps                                                                   | src/application/use-cases/reconcile-transaction.ts:26, src/application/use-cases/create-transaction.ts:40                                                    |
+| Adapter             | DynamoDB and gateway calls satisfy the domain ports                                               | src/adapters/outbound/persistence/checkout-ledger.ts:12, src/adapters/outbound/payment/payment-gateway.ts:54                                                 |
+| Timeout             | Deadlines: 4 s for database and parameter calls, at most 8 s to send a charge, 5 s to look one up | src/adapters/outbound/persistence/record-repository.ts:12, src/adapters/outbound/payment/bounded-request.ts:19, src/infrastructure/config/load-secrets.ts:34 |
 
-Planned and not built yet: the gateway adapter and a rate limiter on the public URL.
+Planned and not built yet: the HTTP controllers, the composition root and a rate limiter on the public URL.
 
 ## 7. SOLID
 
@@ -106,3 +108,11 @@ Planned and not built yet: the gateway adapter and a rate limiter on the public 
 | LSP       | APPLIES | The in-memory doubles satisfy the same ports; test/integration/checkout-ledger.spec.ts:1 describes the ledger contract.                                     |
 | ISP       | APPLIES | The stock ledger is separate from the read repositories.                                                                                                    |
 | DIP       | APPLIES | Use cases depend on ports and import no adapter. The composition root is src/app.module.ts:9; it binds nothing yet, the wiring arrives with the HTTP layer. |
+
+Adapters and loaders with more than one step:
+
+- `payment-gateway.ts` (gateway API): signs the charge, sends it, classifies the answer, reports failures.
+- `bounded-request.ts` (HTTP calls to the gateway): applies the time limit, refuses redirects, reads the body.
+- `event-verifier.ts` (gateway events): reads the event, rebuilds the signed text, compares checksums.
+- `load-config.ts` (settings): validates each variable and shapes the result.
+- `load-secrets.ts` (secrets): reads them from the environment or Parameter Store and validates them.
