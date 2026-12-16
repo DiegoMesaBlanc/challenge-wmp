@@ -20,6 +20,7 @@ export interface ChargeRequest {
   readonly acceptanceToken: string;
   readonly personalDataToken: string;
   readonly installments: number;
+  readonly timeLimitMs: number;
 }
 
 export type ChargeOutcome =

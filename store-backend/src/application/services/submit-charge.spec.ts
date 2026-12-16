@@ -30,6 +30,7 @@ describe('submitCharge', () => {
         personalDataToken: 'per',
         installments: 1,
       },
+      timeLimitMs: 2000,
     };
     gateway.respond({
       kind: 'ACCEPTED',
@@ -43,6 +44,7 @@ describe('submitCharge', () => {
     expect(req.currency).toBe(submission.transaction.amounts.currency);
     expect(req.customerEmail).toBe(submission.customerEmail);
     expect(req.cardToken).toBe(submission.card.cardToken);
+    expect(req.timeLimitMs).toBe(2000);
   });
 
   test('calls applyCharge on ACCEPTED', async () => {
@@ -71,6 +73,7 @@ describe('submitCharge', () => {
         personalDataToken: 'per',
         installments: 1,
       },
+      timeLimitMs: 2000,
     };
     gateway.respond({
       kind: 'ACCEPTED',
@@ -102,6 +105,7 @@ describe('submitCharge', () => {
         personalDataToken: 'per',
         installments: 1,
       },
+      timeLimitMs: 2000,
     };
     gateway.respond({ kind: 'REJECTED_CREDENTIALS' });
     await submitCharge(deps, submission);
@@ -131,6 +135,7 @@ describe('submitCharge', () => {
         personalDataToken: 'per',
         installments: 1,
       },
+      timeLimitMs: 2000,
     };
     gateway.respond({ kind: 'REJECTED' });
     await submitCharge(deps, submission);

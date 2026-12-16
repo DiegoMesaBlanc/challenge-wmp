@@ -2,6 +2,7 @@ import type { DomainError } from '../../domain/errors/domain-error.js';
 import type { Transaction } from '../../domain/entities/transaction.js';
 import { andThen, err, ok } from '../../domain/result/result.js';
 import type { Result } from '../../domain/result/result.types.js';
+import { chargeTimeLimit } from '../../domain/rules/charge-time-limit.js';
 import { buildGatewayReference } from '../../domain/rules/gateway-reference.js';
 import { isFinalStatus } from '../../domain/rules/is-final-status.js';
 import { readTransaction } from '../services/read-transaction.js';
@@ -64,6 +65,7 @@ const submitOnce = async (
         reference: gatewayReference,
         customerEmail: customer.value.email,
         card: command,
+        timeLimitMs: chargeTimeLimit(startedAt, dependencies.clock.now()),
       });
       return readTransaction(dependencies.transactions, transaction.id);
     },

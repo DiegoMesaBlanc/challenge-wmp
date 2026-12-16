@@ -51,7 +51,13 @@ const resolveRejected = async (
 // A failed write for an existing charge is retried by the next reconciliation.
 export const submitCharge = async (
   dependencies: SubmitChargeDependencies,
-  { transaction, reference, customerEmail, card }: ChargeSubmission,
+  {
+    transaction,
+    reference,
+    customerEmail,
+    card,
+    timeLimitMs,
+  }: ChargeSubmission,
 ): Promise<void> => {
   const outcome = await dependencies.gateway.createCharge({
     reference,
@@ -62,6 +68,7 @@ export const submitCharge = async (
     acceptanceToken: card.acceptanceToken,
     personalDataToken: card.personalDataToken,
     installments: card.installments,
+    timeLimitMs,
   });
 
   switch (outcome.kind) {

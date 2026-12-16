@@ -3,6 +3,7 @@ import { describe, expect, jest, test } from '@jest/globals';
 import type { AuditLog } from '../../domain/ports/audit-log.js';
 import type { ClaimInput } from '../../domain/ports/checkout-ledger.js';
 import type { CustomerRepository } from '../../domain/ports/customer-repository.js';
+import { chargeTimeLimit } from '../../domain/rules/charge-time-limit.js';
 import { createFakeClock } from '../../testing/fake-clock.js';
 import { createFakeGateway } from '../../testing/fake-gateway.js';
 import { createFakeIds } from '../../testing/fake-ids.js';
@@ -296,6 +297,42 @@ describe('processPayment', () => {
 
     await expect(pay(command)).resolves.toEqual(busy);
     expect(fake.requests).toHaveLength(0);
+  });
+
+  test.each([
+    [0, 8000],
+    [10_000, 8000],
+    [16_000, 2000],
+  ])(
+    'after a claim that takes %i ms gives the send %i ms',
+    async (claimTakes, timeLimitMs) => {
+      const { store, fake, clock, dependencies } = setup();
+      const pay = processPayment({
+        ...dependencies,
+        ledger: {
+          ...store.ledger,
+          claim: (input: ClaimInput) => {
+            clock.advance(claimTakes);
+            return store.ledger.claim(input);
+          },
+        },
+      });
+
+      await pay(command);
+
+      expect(fake.requests).toEqual([expect.objectContaining({ timeLimitMs })]);
+    },
+  );
+
+  test.each([
+    [0, 8000],
+    [10_000, 8000],
+    [10_001, 7999],
+    [17_999, 1],
+  ])('leaves a send that starts at %i ms %i ms', (elapsed, limit) => {
+    const startedAt = new Date(0);
+
+    expect(chargeTimeLimit(startedAt, new Date(elapsed))).toBe(limit);
   });
 
   test('stops after two claim attempts', async () => {

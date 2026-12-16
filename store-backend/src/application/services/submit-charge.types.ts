@@ -24,4 +24,5 @@ export interface ChargeSubmission {
   readonly reference: string;
   readonly customerEmail: string;
   readonly card: CardAuthorization;
+  readonly timeLimitMs: number;
 }
