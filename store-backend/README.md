@@ -2,7 +2,7 @@
 
 Backend for a small checkout app: one product purchase paid by card.
 
-**Status: in progress.** The API serves the health check, the catalog, the stock, the checkout settings and the lookup of transactions, customers and deliveries. Buying and the payment events are built as use cases but have no endpoint yet.
+**Status: in progress.** The API serves the health check, the catalog, the stock, the checkout settings and the lookup of transactions, customers and deliveries. Buying, paying and the gateway's payment events are served too. Security headers, CORS and the rate limit are still to come.
 
 ## 1. Requirements and commands
 
@@ -43,15 +43,22 @@ The application module is the composition root.
 
 ## API
 
-| Method and path                       | Answer                                                                                              |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `GET /health`                         | `{ "status": "ok" }`                                                                                |
-| `GET /products`, `GET /products/:id`  | products with price and stock                                                                       |
-| `GET /stock`, `GET /stock/:productId` | `{ "productId", "units" }`                                                                          |
-| `GET /checkout/config`                | fees, currency, gateway URL and public key                                                          |
-| `GET /transactions/:id`               | status, amounts and ids; while the payment is processing it asks the gateway and settles the result |
-| `GET /customers/:id`                  | name, email and phone, masked                                                                       |
-| `GET /deliveries/:id`                 | address masked, city and region                                                                     |
+| Method and path                       | Answer                                                                                                                                    |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                         | `{ "status": "ok" }`                                                                                                                      |
+| `GET /products`, `GET /products/:id`  | products with price and stock                                                                                                             |
+| `GET /stock`, `GET /stock/:productId` | `{ "productId", "units" }`                                                                                                                |
+| `GET /checkout/config`                | fees, currency, gateway URL and public key                                                                                                |
+| `GET /transactions/:id`               | status, amounts and ids; while the payment is processing it asks the gateway and settles the result                                       |
+| `GET /customers/:id`                  | name, email and phone, masked                                                                                                             |
+| `GET /deliveries/:id`                 | address masked, city and region                                                                                                           |
+| `POST /transactions`                  | creates a `PENDING` transaction from the order; the server sets every amount; repeating the same order returns the same transaction (201) |
+| `POST /transactions/:id/payment`      | sends the gateway tokens and installments; 200 with a final result, 202 while it is processing                                            |
+| `POST /webhooks/payment-events`       | signed gateway events; a bad signature is 401, a valid one for an unknown reference is 200                                                |
+
+An order carries the transaction id the browser generated (a UUID, the idempotency key), the product id, the customer (name, email, phone) and the delivery (address, city, region). A payment carries only the card, acceptance and personal-data tokens the gateway gave the browser, and the installments; card numbers never reach this API. Both bodies reject any other field.
+
+An event is trusted only after its signature checks out, and even then it only prompts the server to ask the gateway for the real state of that charge: the event itself decides nothing, so a replayed event cannot approve a payment.
 
 An error answers `{ "error": { "code" } }`: a domain error below (404, 409, 401 or 503), `VALIDATION_FAILED` (400, 413 or 415), `ROUTE_NOT_FOUND` (404) or `INTERNAL_ERROR` (500).
 
@@ -111,7 +118,7 @@ Confirm at the gateway that no transaction exists for the reference before relea
 | Adapter             | DynamoDB and gateway calls satisfy the domain ports                                               | src/adapters/outbound/persistence/checkout-ledger.ts:21, src/adapters/outbound/payment/payment-gateway.ts:61                                                 |
 | Timeout             | Deadlines: 4 s for database and parameter calls, at most 8 s to send a charge, 5 s to look one up | src/adapters/outbound/persistence/record-repository.ts:12, src/adapters/outbound/payment/bounded-request.ts:19, src/infrastructure/config/load-secrets.ts:35 |
 
-Planned and not built yet: the purchase endpoints and a rate limiter on the public URL.
+Planned and not built yet: a rate limiter on the public URL.
 
 ## 7. SOLID
 
@@ -121,7 +128,7 @@ Planned and not built yet: the purchase endpoints and a rate limiter on the publ
 | OCP       | APPLIES | Another gateway or store is a new implementation of a port, with no change to use cases.                                                                    |
 | LSP       | APPLIES | The in-memory doubles satisfy the same ports; test/integration/checkout-ledger.spec.ts:101 describes the ledger contract.                                   |
 | ISP       | APPLIES | The stock ledger is separate from the read repositories.                                                                                                    |
-| DIP       | APPLIES | Use cases depend on ports and import no adapter. The composition root is src/app.module.ts:82; it binds the use cases to the database and gateway adapters. |
+| DIP       | APPLIES | Use cases depend on ports and import no adapter. The composition root is src/app.module.ts:98; it binds the use cases to the database and gateway adapters. |
 
 Adapters and loaders with more than one step:
 
