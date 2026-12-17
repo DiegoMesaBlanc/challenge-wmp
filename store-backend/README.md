@@ -2,7 +2,7 @@
 
 Backend for a small checkout app: one product purchase paid by card.
 
-**Status: in progress.** The API serves the health check, the catalog, the stock, the checkout settings and the lookup of transactions, customers and deliveries. Buying, paying and the gateway's payment events are served too. Security headers, CORS and a rate limit protect the public URL.
+**Status: in progress.** The API serves the health check, the catalog, the stock, the checkout settings and the lookup of transactions, customers and deliveries. Buying, paying and the gateway's payment events are served too. Security headers, CORS and a rate limit protect the public URL. The infrastructure template is ready; nothing is deployed yet, so this file lists no API address.
 
 ## 1. Requirements and commands
 
@@ -79,6 +79,64 @@ Reserve stock and move the transaction to `PROCESSING` atomically. Send the char
 - `deliveries`: one per successful payment, with address and status
 
 Card data is not part of this model. Personal data expires: 24 hours if unpaid, 90 days after a final status.
+
+## Local database and AWS
+
+The use cases depend on repository ports (`src/domain/ports`), and the DynamoDB adapters in `src/adapters/outbound/persistence` implement them. Only the application module binds one to the other, so the same code runs against a local database and against AWS, and the switch is a change of environment, not of code:
+
+| Setting                                          | Local                           | AWS                                                                                  |
+| ------------------------------------------------ | ------------------------------- | ------------------------------------------------------------------------------------ |
+| `DYNAMODB_ENDPOINT`                              | `http://127.0.0.1:8000`         | not set                                                                              |
+| `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`  | placeholder values              | not set: the function role when deployed, the `AWS_PROFILE` profile on a workstation |
+| `PRODUCTS_TABLE` and the other three table names | the local table names           | the table names of the stack                                                         |
+| The three gateway secrets                        | `PAYMENT_*` variables in `.env` | parameters under `PAYMENT_SECRETS_PATH`                                              |
+
+`DYNAMODB_ENDPOINT` accepts only a local address, so a local run cannot be pointed at another host by mistake. A change of database technology would be a new adapter for the same ports, bound in `src/app.module.ts`; the use cases and controllers would not change.
+
+To keep local data between runs, start [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.html) with a data folder and the shared database option, for example `java -Djava.library.path=./DynamoDBLocal_lib -jar DynamoDBLocal.jar -sharedDb -dbPath ./data -port 8000`. Create the four tables once, with the partition key `id` of type string, then run `yarn seed`:
+
+```
+aws dynamodb create-table --endpoint-url http://127.0.0.1:8000 --region us-east-2 --table-name local-products \
+  --attribute-definitions AttributeName=id,AttributeType=S --key-schema AttributeName=id,KeyType=HASH \
+  --billing-mode PAY_PER_REQUEST
+```
+
+Repeat it for the transactions, customers and deliveries tables. Nothing here deletes the data folder.
+
+## Deploy (AWS SAM)
+
+`postman/store-api.postman_collection.json` holds a request for every endpoint; set its `baseUrl` to the local server or to the deployed address.
+
+`template.yaml` describes one Lambda function with a public HTTPS Function URL, the four DynamoDB tables, the log group and the permissions of the function. It adds no API Gateway, NAT gateway, database server or virtual machine. `Makefile` is the build step that `sam build` runs.
+
+Local checks, which create nothing in AWS:
+
+```
+sam validate --lint
+```
+
+Run `sam build` right before every `sam deploy`. Without it, SAM would package the whole folder, local `.env` included. The build copies the local `yarn.lock` when there is one; that file is not versioned, so a build on a fresh checkout resolves the dependency ranges again.
+
+Before the first deploy, in the account and region of the stack:
+
+1. Store the three gateway secrets as `SecureString` parameters of the Standard tier, under `/<stack name>/payment/`, named `PAYMENT_PRIVATE_KEY`, `PAYMENT_EVENTS_SECRET` and `PAYMENT_INTEGRITY_SECRET`. For each one, read the value without echoing it (`read -rs VALUE`), run `aws ssm put-parameter --profile <profile> --region <region> --type SecureString --tier Standard --name <full name> --value "$VALUE"`, then `unset VALUE`. Use the profile and region of `samconfig.toml`, so the parameters land where the function looks. A value that starts with `http://`, `https://` or `file://` would be fetched by the AWS CLI instead of stored, so check the value before storing it. The value reaches no template, file or log, and is visible only to local process tools for the instant the command runs.
+2. Run `sam build`, then deploy with the three settings that are not secret, passed as parameters: `sam deploy --parameter-overrides PaymentApiUrl=<sandbox url> PaymentPublicKey=<public key> AllowedOrigins=<frontend origin>`. The stack name, region and profile come from `samconfig.toml`, and the change set is shown for confirmation.
+3. Read the API address from the stack outputs (`ApiUrl`) and call `/health` and `/products`.
+4. Load the test products with `yarn seed`, with `.env` pointing at the deployed tables and region, and `AWS_PROFILE` set to the same profile.
+
+The function reads its secrets once per instance. Its role may read only the parameters under its own path. On the tables it can do this and nothing else: products, `GetItem`, `Scan` and `UpdateItem`; transactions and customers, `GetItem`, `PutItem` and `UpdateItem`; deliveries, `GetItem` and `PutItem`. It cannot delete a record.
+
+## Cost
+
+The stack is sized for a test account that lives on credits:
+
+- DynamoDB: provisioned mode with 1 read and 1 write unit per table, inside the always-free 25 and 25 units of the account. A burst above that is throttled by DynamoDB instead of billed, and shows as `SERVICE_BUSY` (503).
+- Lambda: 512 MB on Graviton, with a 20 second limit. The first million requests a month are free, and the rate limit, which each function instance applies on its own, slows a caller that tries to run the bill up. The template sets no cap on concurrent executions.
+- CloudWatch Logs: kept 7 days.
+- Parameter Store: Standard parameters, with the default AWS key, cost nothing.
+- Deploy bucket: `sam deploy` creates one small S3 bucket for the packaged code, outside the template.
+
+What can still cost money: Lambda requests and logs beyond the free tiers, and the storage and transfer of anything added later, such as the frontend bucket and distribution. Deleting the stack deletes the tables and their data.
 
 ## Domain errors
 
