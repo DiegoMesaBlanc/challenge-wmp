@@ -8,5 +8,6 @@ describe('App', () => {
     render(<App />);
 
     expect(screen.getByRole('main')).toHaveTextContent('Store');
+    expect(screen.getByRole('main')).toHaveClass('shell');
   });
 });

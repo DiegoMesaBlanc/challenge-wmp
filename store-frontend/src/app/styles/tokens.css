@@ -1,0 +1,55 @@
+/*
+ * Design tokens. A component never writes a literal color, space or radius:
+ * it reads one of these. They are plain custom properties, so every CSS Module
+ * can use them with var().
+ *
+ * Breakpoints (custom properties cannot be used inside a media query, so the
+ * values are written in each query, mobile first):
+ *   min-width: 600px   tablet
+ *   min-width: 960px   desktop
+ */
+:root {
+  /* Color */
+  --color-background: #f4f5f7;
+  --color-surface: #ffffff;
+  --color-text: #1d2433;
+  --color-text-muted: #5b6475;
+  --color-border: #dde1e8;
+  --color-primary: #4b3fe0;
+  --color-primary-hover: #3d32c2;
+  --color-primary-contrast: #ffffff;
+  --color-success: #0f8a4f;
+  --color-danger: #c62f3b;
+  --color-overlay: rgba(20, 24, 36, 0.55);
+
+  /* Space (4 px scale) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  /* Shape */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1.25rem;
+  --shadow-card:
+    0 1px 2px rgba(20, 24, 36, 0.08), 0 4px 12px rgba(20, 24, 36, 0.06);
+  --shadow-modal: 0 12px 40px rgba(20, 24, 36, 0.25);
+
+  /* Type */
+  --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-size-sm: 0.875rem;
+  --font-size-md: 1rem;
+  --font-size-lg: 1.25rem;
+  --font-size-xl: 1.75rem;
+  --font-weight-regular: 400;
+  --font-weight-bold: 700;
+  --line-height: 1.5;
+
+  /* Layout */
+  --content-max-width: 60rem;
+  --control-height: 3rem;
+}
