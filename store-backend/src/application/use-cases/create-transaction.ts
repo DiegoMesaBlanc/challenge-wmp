@@ -14,6 +14,7 @@ import type {
 } from './create-transaction.types.js';
 import { DOMAIN_ERROR } from '../../domain/errors/domain-error-codes.js';
 import { CREATE_RESULT } from '../../domain/ports/ledger-results.js';
+import { TRANSACTION_STATUS } from '../../domain/entities/transaction-status-values.js';
 
 const isSameRequest = (
   command: CreateTransactionCommand,
@@ -59,7 +60,7 @@ const build = (
     customer: { ...command.customer, id: customerId, createdAt, expiresAt },
     transaction: {
       id: command.transactionId,
-      status: 'PENDING',
+      status: TRANSACTION_STATUS.PENDING,
       productId: product.id,
       quantity: 1,
       amounts: computeAmounts(product.priceInCents, 1, fees),

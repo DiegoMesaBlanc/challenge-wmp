@@ -90,12 +90,12 @@ Confirm at the gateway that no transaction exists for the reference before relea
 | Pattern             | Problem it solves                                                                                 | Where                                                                                                                                                        |
 | ------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Ports and adapters  | Keeps business rules apart from AWS and the gateway                                               | src/application/use-cases/create-transaction.types.ts:25, src/application/use-cases/list-products.ts:7                                                       |
-| Repository          | Data access behind one port per entity                                                            | src/application/use-cases/list-products.ts:7, src/application/use-cases/get-product.ts:8                                                                     |
+| Repository          | Data access behind one port per entity                                                            | src/application/use-cases/list-products.ts:7, src/application/use-cases/get-product.ts:9                                                                     |
 | Unit of Work        | Stock, status and delivery change in one atomic write (`CheckoutLedger` port)                     | src/application/services/claim-submission.types.ts:9, src/application/services/release-reservation.types.ts:6                                                |
-| Idempotent Receiver | A repeated request does not create or charge twice                                                | src/application/use-cases/create-transaction.ts:81, src/application/use-cases/create-transaction.ts:114                                                      |
-| Result              | Errors as values, chained steps                                                                   | src/application/use-cases/reconcile-transaction.ts:26, src/application/use-cases/create-transaction.ts:40                                                    |
-| Adapter             | DynamoDB and gateway calls satisfy the domain ports                                               | src/adapters/outbound/persistence/checkout-ledger.ts:12, src/adapters/outbound/payment/payment-gateway.ts:54                                                 |
-| Timeout             | Deadlines: 4 s for database and parameter calls, at most 8 s to send a charge, 5 s to look one up | src/adapters/outbound/persistence/record-repository.ts:12, src/adapters/outbound/payment/bounded-request.ts:19, src/infrastructure/config/load-secrets.ts:34 |
+| Idempotent Receiver | A repeated request does not create or charge twice                                                | src/application/use-cases/create-transaction.ts:84, src/application/use-cases/create-transaction.ts:117                                                      |
+| Result              | Errors as values, chained steps                                                                   | src/application/use-cases/reconcile-transaction.ts:28, src/application/use-cases/create-transaction.ts:43                                                    |
+| Adapter             | DynamoDB and gateway calls satisfy the domain ports                                               | src/adapters/outbound/persistence/checkout-ledger.ts:21, src/adapters/outbound/payment/payment-gateway.ts:61                                                 |
+| Timeout             | Deadlines: 4 s for database and parameter calls, at most 8 s to send a charge, 5 s to look one up | src/adapters/outbound/persistence/record-repository.ts:12, src/adapters/outbound/payment/bounded-request.ts:19, src/infrastructure/config/load-secrets.ts:35 |
 
 Planned and not built yet: the HTTP controllers, the composition root and a rate limiter on the public URL.
 
@@ -103,9 +103,9 @@ Planned and not built yet: the HTTP controllers, the composition root and a rate
 
 | Principle | Status  | How                                                                                                                                                         |
 | --------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| SRP       | APPLIES | Each use case does one operation; src/application/use-cases/reconcile-transaction.ts:62 only settles a processing transaction.                              |
+| SRP       | APPLIES | Each use case does one operation; src/application/use-cases/reconcile-transaction.ts:64 only settles a processing transaction.                              |
 | OCP       | APPLIES | Another gateway or store is a new implementation of a port, with no change to use cases.                                                                    |
-| LSP       | APPLIES | The in-memory doubles satisfy the same ports; test/integration/checkout-ledger.spec.ts:1 describes the ledger contract.                                     |
+| LSP       | APPLIES | The in-memory doubles satisfy the same ports; test/integration/checkout-ledger.spec.ts:101 describes the ledger contract.                                   |
 | ISP       | APPLIES | The stock ledger is separate from the read repositories.                                                                                                    |
 | DIP       | APPLIES | Use cases depend on ports and import no adapter. The composition root is src/app.module.ts:9; it binds nothing yet, the wiring arrives with the HTTP layer. |
 

@@ -9,6 +9,8 @@ import type {
   ApplyChargeDependencies,
 } from './apply-charge.types.js';
 import { releaseReservation } from './release-reservation.js';
+import { TRANSACTION_STATUS } from '../../domain/entities/transaction-status-values.js';
+import { DELIVERY_STATUS } from '../../domain/entities/delivery-status-values.js';
 
 const matches = (transaction: Transaction, charge: GatewayCharge): boolean =>
   charge.reference === transaction.gatewayReference &&
@@ -31,7 +33,7 @@ const approve = async (
       transactionId: id,
       customerId,
       productId,
-      status: 'ASSIGNED',
+      status: DELIVERY_STATUS.ASSIGNED,
       createdAt: updatedAt,
       expiresAt,
     },
@@ -54,7 +56,7 @@ export const applyCharge =
     }
 
     switch (charge.status) {
-      case 'PENDING': {
+      case TRANSACTION_STATUS.PENDING: {
         const written = await dependencies.ledger.attachGatewayTransaction({
           transactionId: transaction.id,
           gatewayTransactionId: charge.id,
@@ -62,11 +64,11 @@ export const applyCharge =
         });
         return map(written, () => undefined);
       }
-      case 'APPROVED':
+      case TRANSACTION_STATUS.APPROVED:
         return approve(dependencies, transaction);
-      case 'DECLINED':
-      case 'VOIDED':
-      case 'ERROR':
+      case TRANSACTION_STATUS.DECLINED:
+      case TRANSACTION_STATUS.VOIDED:
+      case TRANSACTION_STATUS.ERROR:
         return releaseReservation(dependencies, {
           transaction,
           status: charge.status,

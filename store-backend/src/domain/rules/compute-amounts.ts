@@ -1,5 +1,6 @@
 import type { Amounts } from '../entities/amounts.js';
 import type { Fees } from '../entities/fees.js';
+import { CURRENCY } from '../entities/currency-codes.js';
 
 export const computeAmounts = (
   priceInCents: number,
@@ -13,6 +14,6 @@ export const computeAmounts = (
     baseFeeInCents,
     deliveryFeeInCents,
     totalInCents: productInCents + baseFeeInCents + deliveryFeeInCents,
-    currency: 'COP',
+    currency: CURRENCY.COP,
   };
 };

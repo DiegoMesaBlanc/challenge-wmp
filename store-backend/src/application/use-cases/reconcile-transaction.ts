@@ -9,6 +9,8 @@ import type {
   ReconcileTransaction,
   ReconcileTransactionDependencies,
 } from './reconcile-transaction.types.js';
+import { TRANSACTION_STATUS } from '../../domain/entities/transaction-status-values.js';
+import { STATUS_REASON } from '../../domain/entities/status-reason-values.js';
 
 // Longer than the function timeout, so no request can still be submitting.
 const UNCLAIMED_RELEASE_MS = 30_000;
@@ -26,8 +28,8 @@ const releaseIfAbandoned = async (
   return andThen(
     releaseReservation(dependencies, {
       transaction,
-      status: 'ERROR',
-      statusReason: 'NOT_SUBMITTED',
+      status: TRANSACTION_STATUS.ERROR,
+      statusReason: STATUS_REASON.NOT_SUBMITTED,
       onlyIfUnclaimed: true,
     }),
     () => readTransaction(dependencies.transactions, id),
@@ -62,7 +64,8 @@ const settleFromGateway = async (
 export const reconcileTransaction =
   (dependencies: ReconcileTransactionDependencies): ReconcileTransaction =>
   async (transaction) => {
-    if (transaction.status !== 'PROCESSING') return ok(transaction);
+    if (transaction.status !== TRANSACTION_STATUS.PROCESSING)
+      return ok(transaction);
 
     return transaction.submittedAt
       ? settleFromGateway(dependencies, transaction)

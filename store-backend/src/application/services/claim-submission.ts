@@ -9,6 +9,7 @@ import type {
 } from './claim-submission.types.js';
 import { DOMAIN_ERROR } from '../../domain/errors/domain-error-codes.js';
 import { CLAIM_RESULT } from '../../domain/ports/ledger-results.js';
+import { TRANSACTION_STATUS } from '../../domain/entities/transaction-status-values.js';
 
 // Leaves room for the gateway call inside the function timeout.
 const SUBMIT_BUDGET_MS = 8000;
@@ -46,7 +47,8 @@ const attemptClaim = async (
   if (stored.submittedAt || isFinalStatus(stored.status)) {
     return ok({ transaction: stored, owned: false });
   }
-  if (stored.status !== 'PROCESSING' || attempts <= 1) return busy;
+  if (stored.status !== TRANSACTION_STATUS.PROCESSING || attempts <= 1)
+    return busy;
 
   return attemptClaim(
     dependencies,

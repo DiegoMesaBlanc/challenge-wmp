@@ -15,12 +15,13 @@ import type {
 import { submitCharge } from '../services/submit-charge.js';
 import { DOMAIN_ERROR } from '../../domain/errors/domain-error-codes.js';
 import { RESERVE_RESULT } from '../../domain/ports/ledger-results.js';
+import { TRANSACTION_STATUS } from '../../domain/entities/transaction-status-values.js';
 
 const ensureReserved = async (
   { ledger, clock, ids, transactions }: ProcessPaymentDependencies,
   transaction: Transaction,
 ): Promise<Result<Transaction, DomainError>> => {
-  if (transaction.status !== 'PENDING') return ok(transaction);
+  if (transaction.status !== TRANSACTION_STATUS.PENDING) return ok(transaction);
 
   const reserved = await ledger.reserve({
     transactionId: transaction.id,
@@ -35,7 +36,11 @@ const ensureReserved = async (
 
   // The stored state decides, also when the write reported a failure.
   const read = await transactions.findById(transaction.id);
-  if (!read.ok || !read.value || read.value.status === 'PENDING') {
+  if (
+    !read.ok ||
+    !read.value ||
+    read.value.status === TRANSACTION_STATUS.PENDING
+  ) {
     return err({ code: DOMAIN_ERROR.SERVICE_BUSY });
   }
   return ok(read.value);

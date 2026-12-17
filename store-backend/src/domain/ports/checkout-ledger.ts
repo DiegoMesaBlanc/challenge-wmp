@@ -13,6 +13,7 @@ import type {
   RELEASE_RESULT,
   RESERVE_RESULT,
 } from './ledger-results.js';
+import type { TRANSACTION_STATUS } from '../entities/transaction-status-values.js';
 
 export interface CreatePendingInput {
   readonly transaction: Transaction;
@@ -41,7 +42,12 @@ export interface AttachGatewayTransactionInput {
 
 export interface ReleaseInput {
   readonly transaction: Transaction;
-  readonly status: Extract<TransactionStatus, 'DECLINED' | 'VOIDED' | 'ERROR'>;
+  readonly status: Extract<
+    TransactionStatus,
+    | typeof TRANSACTION_STATUS.DECLINED
+    | typeof TRANSACTION_STATUS.VOIDED
+    | typeof TRANSACTION_STATUS.ERROR
+  >;
   readonly statusReason: StatusReason;
   readonly updatedAt: string;
   readonly expiresAt: number;

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { ConfigError } from './config-error.js';
 import type { AppConfig, Environment } from './config.types.js';
+import { CURRENCY } from '../../domain/entities/currency-codes.js';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
 // Keys, URLs and tokens: no spaces, line breaks or invisible characters.
@@ -99,7 +100,7 @@ export const loadConfig = (env: Environment): AppConfig => {
         baseFeeInCents: data.BASE_FEE_IN_CENTS,
         deliveryFeeInCents: data.DELIVERY_FEE_IN_CENTS,
       },
-      currency: 'COP',
+      currency: CURRENCY.COP,
       paymentApiUrl: data.PAYMENT_API_URL,
       publicKey: data.PAYMENT_PUBLIC_KEY,
     },

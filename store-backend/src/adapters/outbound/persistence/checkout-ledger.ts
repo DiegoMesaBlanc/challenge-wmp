@@ -16,6 +16,7 @@ import {
   RELEASE_RESULT,
   RESERVE_RESULT,
 } from '../../../domain/ports/ledger-results.js';
+import { TRANSACTION_STATUS } from '../../../domain/entities/transaction-status-values.js';
 
 export const createCheckoutLedger = (
   context: PersistenceContext,
@@ -50,8 +51,8 @@ export const createCheckoutLedger = (
               ConditionExpression: '#status = :pending',
               ExpressionAttributeNames: STATUS_NAME,
               ExpressionAttributeValues: {
-                ':processing': 'PROCESSING',
-                ':pending': 'PENDING',
+                ':processing': TRANSACTION_STATUS.PROCESSING,
+                ':pending': TRANSACTION_STATUS.PENDING,
                 ':reference': gatewayReference,
                 ':at': reservedAt,
               },
@@ -79,7 +80,7 @@ export const createCheckoutLedger = (
             '#status = :processing AND attribute_not_exists(submittedAt)',
           ExpressionAttributeNames: STATUS_NAME,
           ExpressionAttributeValues: {
-            ':processing': 'PROCESSING',
+            ':processing': TRANSACTION_STATUS.PROCESSING,
             ':claim': submitClaimId,
             ':at': submittedAt,
           },
@@ -103,7 +104,7 @@ export const createCheckoutLedger = (
           ConditionExpression: '#status = :processing',
           ExpressionAttributeNames: STATUS_NAME,
           ExpressionAttributeValues: {
-            ':processing': 'PROCESSING',
+            ':processing': TRANSACTION_STATUS.PROCESSING,
             ':charge': gatewayTransactionId,
             ':at': updatedAt,
           },
@@ -134,7 +135,7 @@ export const createCheckoutLedger = (
                 : '#status = :processing',
               ExpressionAttributeNames: STATUS_NAME,
               ExpressionAttributeValues: {
-                ':processing': 'PROCESSING',
+                ':processing': TRANSACTION_STATUS.PROCESSING,
                 ':status': status,
                 ':reason': statusReason,
                 ':at': updatedAt,
@@ -162,8 +163,8 @@ export const createCheckoutLedger = (
               ConditionExpression: '#status = :processing',
               ExpressionAttributeNames: STATUS_NAME,
               ExpressionAttributeValues: {
-                ':processing': 'PROCESSING',
-                ':approved': 'APPROVED',
+                ':processing': TRANSACTION_STATUS.PROCESSING,
+                ':approved': TRANSACTION_STATUS.APPROVED,
                 ':at': updatedAt,
                 ':expiresAt': expiresAt,
               },

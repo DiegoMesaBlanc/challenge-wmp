@@ -3,11 +3,15 @@ import type { TransactionStatus } from '../entities/transaction-status.js';
 import type { Result } from '../result/result.types.js';
 import type { DomainError } from '../errors/domain-error.js';
 import type { CHARGE_OUTCOME } from './charge-outcome-kinds.js';
+import type { TRANSACTION_STATUS } from '../entities/transaction-status-values.js';
 
 export interface GatewayCharge {
   readonly id: string;
   readonly reference: string;
-  readonly status: Exclude<TransactionStatus, 'PROCESSING'>;
+  readonly status: Exclude<
+    TransactionStatus,
+    typeof TRANSACTION_STATUS.PROCESSING
+  >;
   readonly amountInCents: number;
   readonly currency: string;
 }

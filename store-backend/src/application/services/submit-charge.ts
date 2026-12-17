@@ -6,6 +6,8 @@ import type {
   SubmitChargeDependencies,
 } from './submit-charge.types.js';
 import { CHARGE_OUTCOME } from '../../domain/ports/charge-outcome-kinds.js';
+import { TRANSACTION_STATUS } from '../../domain/entities/transaction-status-values.js';
+import { STATUS_REASON } from '../../domain/entities/status-reason-values.js';
 
 const release = (
   dependencies: SubmitChargeDependencies,
@@ -14,7 +16,7 @@ const release = (
 ) =>
   releaseReservation(dependencies, {
     transaction,
-    status: 'ERROR',
+    status: TRANSACTION_STATUS.ERROR,
     statusReason,
     onlyIfUnclaimed: false,
   });
@@ -44,7 +46,7 @@ const resolveRejected = async (
     await releaseWithoutCharge(
       dependencies,
       transaction,
-      'REJECTED_BY_GATEWAY',
+      STATUS_REASON.REJECTED_BY_GATEWAY,
     );
   }
 };
@@ -80,7 +82,7 @@ export const submitCharge = async (
       await releaseWithoutCharge(
         dependencies,
         transaction,
-        'GATEWAY_CREDENTIALS',
+        STATUS_REASON.GATEWAY_CREDENTIALS,
       );
       break;
     case CHARGE_OUTCOME.REJECTED:

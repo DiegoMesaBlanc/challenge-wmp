@@ -1,10 +1,17 @@
 import { z } from 'zod';
+import { TRANSACTION_STATUS } from '../../../domain/entities/transaction-status-values.js';
 
 const charge = z
   .object({
     id: z.string().min(1),
     reference: z.string(),
-    status: z.enum(['PENDING', 'APPROVED', 'DECLINED', 'VOIDED', 'ERROR']),
+    status: z.enum([
+      TRANSACTION_STATUS.PENDING,
+      TRANSACTION_STATUS.APPROVED,
+      TRANSACTION_STATUS.DECLINED,
+      TRANSACTION_STATUS.VOIDED,
+      TRANSACTION_STATUS.ERROR,
+    ]),
     amount_in_cents: z.number().int(),
     currency: z.string(),
   })
