@@ -1,6 +1,6 @@
-import { describe, expect, test } from '@jest/globals';
+import { describe, expect, jest, test } from '@jest/globals';
 
-import { loadSnapshot, persistOnChange } from './persistence';
+import { getLocalStorage, loadSnapshot, persistOnChange } from './persistence';
 import type { KeyValueStorage } from './persistence.types';
 
 interface Snapshot {
@@ -119,5 +119,22 @@ describe('persistOnChange', () => {
     store.set('tx-1');
 
     expect(data.has('key')).toBe(false);
+  });
+});
+
+describe('getLocalStorage', () => {
+  test('gives the browser storage', () => {
+    expect(getLocalStorage()).toBe(globalThis.localStorage);
+  });
+
+  test('gives nothing when the browser blocks the storage', () => {
+    const blocked = jest
+      .spyOn(globalThis, 'localStorage', 'get')
+      .mockImplementation(() => {
+        throw new DOMException('blocked', 'SecurityError');
+      });
+
+    expect(getLocalStorage()).toBeUndefined();
+    blocked.mockRestore();
   });
 });

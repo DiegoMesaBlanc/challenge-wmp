@@ -14,6 +14,15 @@ const attempt = (action: () => void): void => {
   }
 };
 
+// Reading localStorage itself can throw when the browser blocks it.
+export const getLocalStorage = (): KeyValueStorage | undefined => {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+};
+
 export const loadSnapshot = <Snapshot>(
   storage: KeyValueStorage,
   key: string,

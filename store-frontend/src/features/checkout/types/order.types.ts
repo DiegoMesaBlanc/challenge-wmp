@@ -10,9 +10,13 @@ export interface Delivery {
   readonly region: string;
 }
 
-export interface CreateOrderInput {
-  readonly transactionId: string;
+// What the customer chooses; the browser adds the transaction id when it sends it.
+export interface OrderDraft {
   readonly productId: string;
   readonly customer: Customer;
   readonly delivery: Delivery;
+}
+
+export interface CreateOrderInput extends OrderDraft {
+  readonly transactionId: string;
 }
