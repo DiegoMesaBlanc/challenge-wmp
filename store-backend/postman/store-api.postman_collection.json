@@ -331,49 +331,6 @@
           }
         }
       ]
-    },
-    {
-      "name": "Gateway events",
-      "item": [
-        {
-          "name": "Payment event without a valid signature",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/webhooks/payment-events",
-              "host": ["{{baseUrl}}"],
-              "path": ["webhooks", "payment-events"]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"data\": {\n    \"transaction\": {\n      \"reference\": \"{{transactionId}}_x\",\n      \"status\": \"APPROVED\"\n    }\n  },\n  \"timestamp\": 1700000000,\n  \"signature\": {\n    \"properties\": [\n      \"transaction.status\"\n    ],\n    \"checksum\": \"0\"\n  }\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "description": "Answers 401 INVALID_EVENT_SIGNATURE. Real events are signed by the gateway."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status is 401', () => pm.response.to.have.status(401));"
-                ]
-              }
-            }
-          ]
-        }
-      ]
     }
   ]
 }

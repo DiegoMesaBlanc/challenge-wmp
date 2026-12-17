@@ -50,7 +50,7 @@ Resources:
           DELIVERIES_TABLE: !Ref DeliveriesTable
           PAYMENT_API_URL: !Ref PaymentApiUrl
           PAYMENT_PUBLIC_KEY: !Ref PaymentPublicKey
-          # The three secrets are read from here, never set in this template.
+          # The two secrets are read from here, never set in this template.
           PAYMENT_SECRETS_PATH: !Sub '/${AWS::StackName}/payment/'
           ALLOWED_ORIGINS: !Ref AllowedOrigins
           BASE_FEE_IN_CENTS: !Ref BaseFeeInCents

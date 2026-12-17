@@ -2,7 +2,7 @@
 
 Backend for a small checkout app: one product purchase paid by card.
 
-**Status: in progress.** The API serves the health check, the catalog, the stock, the checkout settings and the lookup of transactions, customers and deliveries. Buying, paying and the gateway's payment events are served too. Security headers, CORS and a rate limit protect the public URL. The infrastructure template is ready; nothing is deployed yet, so this file lists no API address.
+**Status: in progress.** The API serves the health check, the catalog, the stock, the checkout settings and the lookup of transactions, customers and deliveries. Buying and paying are served too. Security headers, CORS and a rate limit protect the public URL. The API is deployed on AWS (stack `store-backend-test`, region `us-east-2`) and was checked with an approved and a declined sandbox purchase. Its address is the `ApiUrl` output of that stack, which changes if the function is ever replaced, so read it with the command in the deploy section.
 
 ## 1. Requirements and commands
 
@@ -67,13 +67,12 @@ Railway oriented programming: a use case is a chain of steps that each return a 
 | `GET /deliveries/:id`                 | address masked, city and region                                                                                                           |
 | `POST /transactions`                  | creates a `PENDING` transaction from the order; the server sets every amount; repeating the same order returns the same transaction (201) |
 | `POST /transactions/:id/payment`      | sends the gateway tokens and installments; 200 with a final result, 202 while it is processing                                            |
-| `POST /webhooks/payment-events`       | signed gateway events; a bad signature is 401, a valid one for an unknown reference is 200                                                |
 
 An order carries the transaction id the browser generated (a UUID, the idempotency key), the product id, the customer (name, email, phone) and the delivery (address, city, region). A payment carries only the card, acceptance and personal-data tokens the gateway gave the browser, and the installments; card numbers never reach this API. Both bodies reject any other field.
 
-An event is trusted only after its signature checks out, and even then it only prompts the server to ask the gateway for the real state of that charge: the event itself decides nothing, so a replayed event cannot approve a payment.
+The browser never says whether a payment worked. When a transaction is read while it is still processing, the server asks the gateway for the real state of that charge and settles it once, so a repeated request cannot approve a payment twice or return the stock twice.
 
-Browsers may call the API only from the origins listed in `ALLOWED_ORIGINS`; an empty list allows none. Responses carry the standard security headers. Each caller address gets 60 requests a minute per route, and 10 a minute to create an order or send a payment; beyond that the answer is 429 `RATE_LIMITED` with a `Retry-After` header. Payment events are not limited, because their signature already keeps strangers out. The count lives in memory, so every function instance counts on its own: it slows abuse down but is not a hard cap across instances. The address is counted as it arrives, so a caller that owns a whole IPv6 range can spread its requests across many addresses.
+Browsers may call the API only from the origins listed in `ALLOWED_ORIGINS`; an empty list allows none. Responses carry the standard security headers. Each caller address gets 60 requests a minute per route, and 10 a minute to create an order or send a payment; beyond that the answer is 429 `RATE_LIMITED` with a `Retry-After` header. The count lives in memory, so every function instance counts on its own: it slows abuse down but is not a hard cap across instances. The address is counted as it arrives, so a caller that owns a whole IPv6 range can spread its requests across many addresses.
 
 An error answers `{ "error": { "code" } }`: a domain error below (404, 409, 401 or 503), `VALIDATION_FAILED` (400, 413 or 415), `RATE_LIMITED` (429), `ROUTE_NOT_FOUND` (404) or `INTERNAL_ERROR` (500).
 
@@ -107,7 +106,7 @@ The use cases depend on repository ports (`src/domain/ports`), and the DynamoDB 
 | `DYNAMODB_ENDPOINT`                              | `http://127.0.0.1:8000`         | not set                                                                              |
 | `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`  | placeholder values              | not set: the function role when deployed, the `AWS_PROFILE` profile on a workstation |
 | `PRODUCTS_TABLE` and the other three table names | the local table names           | the table names of the stack                                                         |
-| The three gateway secrets                        | `PAYMENT_*` variables in `.env` | parameters under `PAYMENT_SECRETS_PATH`                                              |
+| The two gateway secrets                          | `PAYMENT_*` variables in `.env` | parameters under `PAYMENT_SECRETS_PATH`                                              |
 
 `DYNAMODB_ENDPOINT` accepts only a local address, so a local run cannot be pointed at another host by mistake. A change of database technology would be a new adapter for the same ports, bound in `src/app.module.ts`; the use cases and controllers would not change.
 
@@ -137,9 +136,9 @@ Run `sam build` right before every `sam deploy`. Without it, SAM would package t
 
 Before the first deploy, in the account and region of the stack:
 
-1. Store the three gateway secrets as `SecureString` parameters of the Standard tier, under `/<stack name>/payment/`, named `PAYMENT_PRIVATE_KEY`, `PAYMENT_EVENTS_SECRET` and `PAYMENT_INTEGRITY_SECRET`. For each one, read the value without echoing it (`read -rs VALUE`), run `aws ssm put-parameter --profile <profile> --region <region> --type SecureString --tier Standard --name <full name> --value "$VALUE"`, then `unset VALUE`. Use the profile and region of `samconfig.toml`, so the parameters land where the function looks. A value that starts with `http://`, `https://` or `file://` would be fetched by the AWS CLI instead of stored, so check the value before storing it. The value reaches no template, file or log, and is visible only to local process tools for the instant the command runs.
+1. Store the two gateway secrets as `SecureString` parameters of the Standard tier, under `/<stack name>/payment/`, named `PAYMENT_PRIVATE_KEY` and `PAYMENT_INTEGRITY_SECRET`. For each one, read the value without echoing it (`read -rs VALUE`), run `aws ssm put-parameter --profile <profile> --region <region> --type SecureString --tier Standard --name <full name> --value "$VALUE"`, then `unset VALUE`. Use the profile and region of `samconfig.toml`, so the parameters land where the function looks. A value that starts with `http://`, `https://` or `file://` would be fetched by the AWS CLI instead of stored, so check the value before storing it. The value reaches no template, file or log, and is visible only to local process tools for the instant the command runs.
 2. Run `sam build`, then deploy with the three settings that are not secret, passed as parameters: `sam deploy --parameter-overrides PaymentApiUrl=<sandbox url> PaymentPublicKey=<public key> AllowedOrigins=<frontend origin>`. The stack name, region and profile come from `samconfig.toml`, and the change set is shown for confirmation.
-3. Read the API address from the stack outputs (`ApiUrl`) and call `/health` and `/products`.
+3. Read the API address from the stack outputs and call `/health` and `/products`: `aws cloudformation describe-stacks --profile <profile> --region <region> --stack-name <stack name> --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text`.
 4. Load the test products with `yarn seed`, with `.env` pointing at the deployed tables and region, and `AWS_PROFILE` set to the same profile.
 
 The function reads its secrets once per instance. Its role may read only the parameters under its own path. On the tables it can do this and nothing else: products, `GetItem`, `Scan` and `UpdateItem`; transactions and customers, `GetItem`, `PutItem` and `UpdateItem`; deliveries, `GetItem` and `PutItem`. It cannot delete a record.
@@ -166,7 +165,6 @@ Use cases return a result instead of throwing. A failed result carries one code:
 - `DELIVERY_NOT_FOUND` error: the delivery does not exist.
 - `OUT_OF_STOCK` error: no unit is left to reserve.
 - `IDEMPOTENCY_CONFLICT` error: a transaction id was reused with different data.
-- `INVALID_EVENT_SIGNATURE` error: a payment event failed the signature check.
 - `SERVICE_BUSY` error: a temporary failure; the same request can be repeated.
 
 A transaction that ends without approval records why. These status reasons are not request errors:
@@ -196,11 +194,11 @@ yarn test        # all tests
 yarn test:cov    # with the coverage report; the HTML report is written to coverage/
 ```
 
-Result of `yarn test:cov` on 2026-12-17: 41 suites and 384 tests passed.
+Result of `yarn test:cov` on 2026-12-17: 39 suites and 351 tests passed.
 
 | Statements | Branches | Functions | Lines   |
 | ---------- | -------- | --------- | ------- |
-| 99.42 %    | 95.36 %  | 98.62 %   | 99.87 % |
+| 99.38 %    | 95.1 %   | 98.52 %   | 99.86 % |
 
 The integration tests in `test/integration` check the atomic stock and status writes against DynamoDB Local (`yarn test:integration`, see section 1). They are not part of these figures.
 
@@ -232,6 +230,5 @@ Adapters and loaders with more than one step:
 
 - `payment-gateway.ts` (gateway API): signs the charge, sends it, classifies the answer, reports failures.
 - `bounded-request.ts` (HTTP calls to the gateway): applies the time limit, refuses redirects, reads the body.
-- `event-verifier.ts` (gateway events): reads the event, rebuilds the signed text, compares checksums.
 - `load-config.ts` (settings): validates each variable and shapes the result.
 - `load-secrets.ts` (secrets): reads them from the environment or Parameter Store and validates them.
