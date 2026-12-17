@@ -27,6 +27,9 @@ export class ErrorFilter implements ExceptionFilter {
       if (status === HttpStatus.NOT_FOUND) {
         return [status, HTTP_ERROR.ROUTE_NOT_FOUND];
       }
+      if (status === HttpStatus.TOO_MANY_REQUESTS) {
+        return [status, HTTP_ERROR.RATE_LIMITED];
+      }
       // Bad input, such as a body that is too large or in an unknown charset.
       return status < HttpStatus.INTERNAL_SERVER_ERROR
         ? [status, HTTP_ERROR.VALIDATION_FAILED]

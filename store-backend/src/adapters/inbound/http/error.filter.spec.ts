@@ -1,6 +1,8 @@
 import { describe, expect, jest, test } from '@jest/globals';
 import {
   BadRequestException,
+  HttpException,
+  HttpStatus,
   Logger,
   NotFoundException,
   PayloadTooLargeException,
@@ -45,6 +47,7 @@ describe('ErrorFilter', () => {
     [new NotFoundException(), 404, 'ROUTE_NOT_FOUND'],
     [new BadRequestException('secret input'), 400, 'VALIDATION_FAILED'],
     [new PayloadTooLargeException(), 413, 'VALIDATION_FAILED'],
+    [new HttpException('x', HttpStatus.TOO_MANY_REQUESTS), 429, 'RATE_LIMITED'],
     [new ServiceUnavailableException('detail'), 503, 'INTERNAL_ERROR'],
   ])('keeps the status of %s and only a code', (exception, status, code) => {
     expect(answer(exception)).toEqual({
