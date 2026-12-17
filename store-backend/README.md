@@ -2,7 +2,7 @@
 
 Backend for a small checkout app: one product purchase paid by card.
 
-**Status: in progress.** The API serves the health check, the catalog, the stock and the checkout settings. Reading records, buying and the payment events are built as use cases but have no endpoint yet.
+**Status: in progress.** The API serves the health check, the catalog, the stock, the checkout settings and the lookup of transactions, customers and deliveries. Buying and the payment events are built as use cases but have no endpoint yet.
 
 ## 1. Requirements and commands
 
@@ -43,12 +43,15 @@ The application module is the composition root.
 
 ## API
 
-| Method and path                       | Answer                                     |
-| ------------------------------------- | ------------------------------------------ |
-| `GET /health`                         | `{ "status": "ok" }`                       |
-| `GET /products`, `GET /products/:id`  | products with price and stock              |
-| `GET /stock`, `GET /stock/:productId` | `{ "productId", "units" }`                 |
-| `GET /checkout/config`                | fees, currency, gateway URL and public key |
+| Method and path                       | Answer                                                                                              |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `GET /health`                         | `{ "status": "ok" }`                                                                                |
+| `GET /products`, `GET /products/:id`  | products with price and stock                                                                       |
+| `GET /stock`, `GET /stock/:productId` | `{ "productId", "units" }`                                                                          |
+| `GET /checkout/config`                | fees, currency, gateway URL and public key                                                          |
+| `GET /transactions/:id`               | status, amounts and ids; while the payment is processing it asks the gateway and settles the result |
+| `GET /customers/:id`                  | name, email and phone, masked                                                                       |
+| `GET /deliveries/:id`                 | address masked, city and region                                                                     |
 
 An error answers `{ "error": { "code" } }`: a domain error below (404, 409, 401 or 503), `VALIDATION_FAILED` (400, 413 or 415), `ROUTE_NOT_FOUND` (404) or `INTERNAL_ERROR` (500).
 
@@ -108,17 +111,17 @@ Confirm at the gateway that no transaction exists for the reference before relea
 | Adapter             | DynamoDB and gateway calls satisfy the domain ports                                               | src/adapters/outbound/persistence/checkout-ledger.ts:21, src/adapters/outbound/payment/payment-gateway.ts:61                                                 |
 | Timeout             | Deadlines: 4 s for database and parameter calls, at most 8 s to send a charge, 5 s to look one up | src/adapters/outbound/persistence/record-repository.ts:12, src/adapters/outbound/payment/bounded-request.ts:19, src/infrastructure/config/load-secrets.ts:35 |
 
-Planned and not built yet: the record and purchase endpoints and a rate limiter on the public URL.
+Planned and not built yet: the purchase endpoints and a rate limiter on the public URL.
 
 ## 7. SOLID
 
-| Principle | Status  | How                                                                                                                                                    |
-| --------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| SRP       | APPLIES | Each use case does one operation; src/application/use-cases/reconcile-transaction.ts:64 only settles a processing transaction.                         |
-| OCP       | APPLIES | Another gateway or store is a new implementation of a port, with no change to use cases.                                                               |
-| LSP       | APPLIES | The in-memory doubles satisfy the same ports; test/integration/checkout-ledger.spec.ts:101 describes the ledger contract.                              |
-| ISP       | APPLIES | The stock ledger is separate from the read repositories.                                                                                               |
-| DIP       | APPLIES | Use cases depend on ports and import no adapter. The composition root is src/app.module.ts:43; it binds the catalog use cases to the database adapter. |
+| Principle | Status  | How                                                                                                                                                         |
+| --------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SRP       | APPLIES | Each use case does one operation; src/application/use-cases/reconcile-transaction.ts:64 only settles a processing transaction.                              |
+| OCP       | APPLIES | Another gateway or store is a new implementation of a port, with no change to use cases.                                                                    |
+| LSP       | APPLIES | The in-memory doubles satisfy the same ports; test/integration/checkout-ledger.spec.ts:101 describes the ledger contract.                                   |
+| ISP       | APPLIES | The stock ledger is separate from the read repositories.                                                                                                    |
+| DIP       | APPLIES | Use cases depend on ports and import no adapter. The composition root is src/app.module.ts:82; it binds the use cases to the database and gateway adapters. |
 
 Adapters and loaders with more than one step:
 
