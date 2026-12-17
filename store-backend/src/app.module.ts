@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { Logger, Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 
@@ -7,8 +9,10 @@ import { DeliveriesController } from './adapters/inbound/http/deliveries.control
 import { ErrorFilter } from './adapters/inbound/http/error.filter.js';
 import { HealthController } from './adapters/inbound/http/health.controller.js';
 import { ProductsController } from './adapters/inbound/http/products.controller.js';
+import { WebhooksController } from './adapters/inbound/http/webhooks.controller.js';
 import { StockController } from './adapters/inbound/http/stock.controller.js';
 import { TransactionsController } from './adapters/inbound/http/transactions.controller.js';
+import { createPaymentEventVerifier } from './adapters/outbound/payment/event-verifier.js';
 import { createPaymentGateway } from './adapters/outbound/payment/payment-gateway.js';
 import { createCheckoutLedger } from './adapters/outbound/persistence/checkout-ledger.js';
 import { createDynamoClient } from './adapters/outbound/persistence/create-dynamo-client.js';
@@ -21,19 +25,24 @@ import {
   AUDIT_LOG,
   CHECKOUT_LEDGER,
   CLOCK,
+  CREATE_TRANSACTION,
   CUSTOMER_REPOSITORY,
   DELIVERY_REPOSITORY,
+  EVENT_VERIFIER,
   GET_CHECKOUT_CONFIG,
   GET_CUSTOMER,
   GET_DELIVERY,
   GET_PRODUCT,
   GET_STOCK,
   GET_TRANSACTION,
+  HANDLE_PAYMENT_EVENT,
+  ID_GENERATOR,
   LIST_PRODUCTS,
   LIST_STOCK,
   PAYMENT_GATEWAY,
   PAYMENT_SECRETS,
   PERSISTENCE,
+  PROCESS_PAYMENT,
   PRODUCT_REPOSITORY,
   RECONCILE_TRANSACTION,
   TRANSACTION_REPOSITORY,
@@ -47,6 +56,13 @@ import type { Clock } from './domain/ports/clock.js';
 import type { PaymentGateway } from './domain/ports/payment-gateway.js';
 import type { TransactionRepository } from './domain/ports/transaction-repository.js';
 import { applyCharge } from './application/services/apply-charge.js';
+import { createTransaction } from './application/use-cases/create-transaction.js';
+import { handlePaymentEvent } from './application/use-cases/handle-payment-event.js';
+import { processPayment } from './application/use-cases/process-payment.js';
+import type { IdGenerator } from './domain/ports/id-generator.js';
+import type { PaymentEventVerifier } from './domain/ports/payment-event-verifier.js';
+import type { CustomerRepository } from './domain/ports/customer-repository.js';
+import type { ProductRepository } from './domain/ports/product-repository.js';
 import { getCustomer } from './application/use-cases/get-customer.js';
 import { getDelivery } from './application/use-cases/get-delivery.js';
 import { getTransaction } from './application/use-cases/get-transaction.js';
@@ -88,6 +104,7 @@ const createPersistence = (config: AppConfig): PersistenceContext => {
     TransactionsController,
     CustomersController,
     DeliveriesController,
+    WebhooksController,
   ],
   providers: [
     { provide: APP_FILTER, useClass: ErrorFilter },
@@ -224,6 +241,85 @@ const createPersistence = (config: AppConfig): PersistenceContext => {
         reconcile: ReturnType<typeof reconcileTransaction>,
       ) => getTransaction({ transactions, reconcile }),
       inject: [TRANSACTION_REPOSITORY, RECONCILE_TRANSACTION],
+    },
+    {
+      provide: ID_GENERATOR,
+      useFactory: (): IdGenerator => ({ generate: () => randomUUID() }),
+    },
+    {
+      provide: CREATE_TRANSACTION,
+      useFactory: (
+        { checkout }: AppConfig,
+        products: ProductRepository,
+        customers: CustomerRepository,
+        transactions: TransactionRepository,
+        ledger: CheckoutLedger,
+        clock: Clock,
+        ids: IdGenerator,
+      ) =>
+        createTransaction({
+          products,
+          customers,
+          transactions,
+          ledger,
+          clock,
+          ids,
+          fees: checkout.fees,
+        }),
+      inject: [
+        APP_CONFIG,
+        PRODUCT_REPOSITORY,
+        CUSTOMER_REPOSITORY,
+        TRANSACTION_REPOSITORY,
+        CHECKOUT_LEDGER,
+        CLOCK,
+        ID_GENERATOR,
+      ],
+    },
+    {
+      provide: PROCESS_PAYMENT,
+      useFactory: (
+        transactions: TransactionRepository,
+        customers: CustomerRepository,
+        ledger: CheckoutLedger,
+        gateway: PaymentGateway,
+        clock: Clock,
+        ids: IdGenerator,
+        charge: ReturnType<typeof applyCharge>,
+      ) =>
+        processPayment({
+          transactions,
+          customers,
+          ledger,
+          gateway,
+          clock,
+          ids,
+          applyCharge: charge,
+        }),
+      inject: [
+        TRANSACTION_REPOSITORY,
+        CUSTOMER_REPOSITORY,
+        CHECKOUT_LEDGER,
+        PAYMENT_GATEWAY,
+        CLOCK,
+        ID_GENERATOR,
+        APPLY_CHARGE,
+      ],
+    },
+    {
+      provide: EVENT_VERIFIER,
+      useFactory: ({ eventsSecret }: PaymentSecrets) =>
+        createPaymentEventVerifier(eventsSecret),
+      inject: [PAYMENT_SECRETS],
+    },
+    {
+      provide: HANDLE_PAYMENT_EVENT,
+      useFactory: (
+        verifier: PaymentEventVerifier,
+        transactions: TransactionRepository,
+        reconcile: ReturnType<typeof reconcileTransaction>,
+      ) => handlePaymentEvent({ verifier, transactions, reconcile }),
+      inject: [EVENT_VERIFIER, TRANSACTION_REPOSITORY, RECONCILE_TRANSACTION],
     },
     {
       provide: GET_CUSTOMER,
