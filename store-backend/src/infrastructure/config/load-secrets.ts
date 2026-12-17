@@ -10,9 +10,8 @@ import type {
 
 const DEADLINE_MS = 4000;
 const PRIVATE_KEY = 'PAYMENT_PRIVATE_KEY';
-const EVENTS_SECRET = 'PAYMENT_EVENTS_SECRET';
 const INTEGRITY_SECRET = 'PAYMENT_INTEGRITY_SECRET';
-const NAMES = [PRIVATE_KEY, EVENTS_SECRET, INTEGRITY_SECRET];
+const NAMES = [PRIVATE_KEY, INTEGRITY_SECRET];
 
 export const createSsmClient = (options: SsmClientOptions): SSMClient =>
   new SSMClient({
@@ -71,7 +70,6 @@ export const loadSecrets = async (
 
   return {
     privateKey: values[PRIVATE_KEY] as string,
-    eventsSecret: values[EVENTS_SECRET] as string,
     integritySecret: values[INTEGRITY_SECRET] as string,
   };
 };

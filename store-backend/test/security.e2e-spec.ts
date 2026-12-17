@@ -62,7 +62,7 @@ describe('Public URL protection (e2e)', () => {
     },
   );
 
-  test('limits the writes of one caller but never the gateway events', async () => {
+  test('limits the writes of one caller', async () => {
     const statuses: number[] = [];
     for (let attempt = 0; attempt < 12; attempt += 1) {
       statuses.push((await request(server()).post('/transactions')).status);
@@ -73,9 +73,5 @@ describe('Public URL protection (e2e)', () => {
     await request(server())
       .post('/transactions')
       .expect(429, { error: { code: 'RATE_LIMITED' } });
-
-    for (let attempt = 0; attempt < 12; attempt += 1) {
-      await request(server()).post('/webhooks/payment-events').expect(401);
-    }
   });
 });

@@ -10,10 +10,8 @@ import { DeliveriesController } from './adapters/inbound/http/deliveries.control
 import { ErrorFilter } from './adapters/inbound/http/error.filter.js';
 import { HealthController } from './adapters/inbound/http/health.controller.js';
 import { ProductsController } from './adapters/inbound/http/products.controller.js';
-import { WebhooksController } from './adapters/inbound/http/webhooks.controller.js';
 import { StockController } from './adapters/inbound/http/stock.controller.js';
 import { TransactionsController } from './adapters/inbound/http/transactions.controller.js';
-import { createPaymentEventVerifier } from './adapters/outbound/payment/event-verifier.js';
 import { createPaymentGateway } from './adapters/outbound/payment/payment-gateway.js';
 import { createCheckoutLedger } from './adapters/outbound/persistence/checkout-ledger.js';
 import type { PersistenceContext } from './adapters/outbound/persistence/persistence.types.js';
@@ -28,14 +26,12 @@ import {
   CREATE_TRANSACTION,
   CUSTOMER_REPOSITORY,
   DELIVERY_REPOSITORY,
-  EVENT_VERIFIER,
   GET_CHECKOUT_CONFIG,
   GET_CUSTOMER,
   GET_DELIVERY,
   GET_PRODUCT,
   GET_STOCK,
   GET_TRANSACTION,
-  HANDLE_PAYMENT_EVENT,
   ID_GENERATOR,
   LIST_PRODUCTS,
   LIST_STOCK,
@@ -57,10 +53,8 @@ import type { PaymentGateway } from './domain/ports/payment-gateway.js';
 import type { TransactionRepository } from './domain/ports/transaction-repository.js';
 import { applyCharge } from './application/services/apply-charge.js';
 import { createTransaction } from './application/use-cases/create-transaction.js';
-import { handlePaymentEvent } from './application/use-cases/handle-payment-event.js';
 import { processPayment } from './application/use-cases/process-payment.js';
 import type { IdGenerator } from './domain/ports/id-generator.js';
-import type { PaymentEventVerifier } from './domain/ports/payment-event-verifier.js';
 import type { CustomerRepository } from './domain/ports/customer-repository.js';
 import type { ProductRepository } from './domain/ports/product-repository.js';
 import { getCustomer } from './application/use-cases/get-customer.js';
@@ -92,7 +86,6 @@ import {
     TransactionsController,
     CustomersController,
     DeliveriesController,
-    WebhooksController,
   ],
   providers: [
     { provide: APP_FILTER, useClass: ErrorFilter },
@@ -294,21 +287,6 @@ import {
         ID_GENERATOR,
         APPLY_CHARGE,
       ],
-    },
-    {
-      provide: EVENT_VERIFIER,
-      useFactory: ({ eventsSecret }: PaymentSecrets) =>
-        createPaymentEventVerifier(eventsSecret),
-      inject: [PAYMENT_SECRETS],
-    },
-    {
-      provide: HANDLE_PAYMENT_EVENT,
-      useFactory: (
-        verifier: PaymentEventVerifier,
-        transactions: TransactionRepository,
-        reconcile: ReturnType<typeof reconcileTransaction>,
-      ) => handlePaymentEvent({ verifier, transactions, reconcile }),
-      inject: [EVENT_VERIFIER, TRANSACTION_REPOSITORY, RECONCILE_TRANSACTION],
     },
     {
       provide: GET_CUSTOMER,

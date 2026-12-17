@@ -22,5 +22,3 @@ export const GET_DELIVERY = Symbol('GET_DELIVERY');
 export const ID_GENERATOR = Symbol('ID_GENERATOR');
 export const CREATE_TRANSACTION = Symbol('CREATE_TRANSACTION');
 export const PROCESS_PAYMENT = Symbol('PROCESS_PAYMENT');
-export const EVENT_VERIFIER = Symbol('EVENT_VERIFIER');
-export const HANDLE_PAYMENT_EVENT = Symbol('HANDLE_PAYMENT_EVENT');

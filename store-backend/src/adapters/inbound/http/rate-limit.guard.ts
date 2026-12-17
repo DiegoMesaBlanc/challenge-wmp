@@ -3,10 +3,7 @@ import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
 
-import {
-  RATE_LIMIT_KEY,
-  SKIP_RATE_LIMIT_KEY,
-} from './rate-limit.decorators.js';
+import { RATE_LIMIT_KEY } from './rate-limit.decorators.js';
 import { READ_LIMIT } from './rate-limits.js';
 import { createRateLimiter } from './rate-limiter.js';
 import type { RateLimit } from './rate-limiter.types.js';
@@ -19,11 +16,6 @@ export class RateLimitGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const targets = [context.getHandler(), context.getClass()];
-    if (
-      this.reflector.getAllAndOverride<boolean>(SKIP_RATE_LIMIT_KEY, targets)
-    ) {
-      return true;
-    }
 
     const limit =
       this.reflector.getAllAndOverride<RateLimit | undefined>(

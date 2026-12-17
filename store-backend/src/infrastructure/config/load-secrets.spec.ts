@@ -13,12 +13,10 @@ import { createSsmClient, loadSecrets } from './load-secrets.js';
 const path = '/store-test/payment/';
 const secrets = {
   PAYMENT_PRIVATE_KEY: 'private-key',
-  PAYMENT_EVENTS_SECRET: 'events-secret',
   PAYMENT_INTEGRITY_SECRET: 'integrity-secret',
 };
 const loaded = {
   privateKey: 'private-key',
-  eventsSecret: 'events-secret',
   integritySecret: 'integrity-secret',
 };
 const parameters = Object.entries(secrets).map(([name, value]) => ({
@@ -64,7 +62,7 @@ describe('loadSecrets', () => {
     await expect(
       loadSecrets(undefined, { PAYMENT_PRIVATE_KEY: 'private-key' }, ssm),
     ).rejects.toMatchObject({
-      settings: ['PAYMENT_EVENTS_SECRET', 'PAYMENT_INTEGRITY_SECRET'],
+      settings: ['PAYMENT_INTEGRITY_SECRET'],
     });
   });
 

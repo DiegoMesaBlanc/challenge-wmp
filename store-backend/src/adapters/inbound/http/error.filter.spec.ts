@@ -34,7 +34,6 @@ describe('ErrorFilter', () => {
     ['DELIVERY_NOT_FOUND', 404],
     ['OUT_OF_STOCK', 409],
     ['IDEMPOTENCY_CONFLICT', 409],
-    ['INVALID_EVENT_SIGNATURE', 401],
     ['SERVICE_BUSY', 503],
   ])('answers %s with %i', (code, status) => {
     expect(answer(new DomainFailure(code))).toEqual({

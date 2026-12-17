@@ -20,7 +20,6 @@ export interface AppConfig {
 
 export interface PaymentSecrets {
   readonly privateKey: string;
-  readonly eventsSecret: string;
   readonly integritySecret: string;
 }
 

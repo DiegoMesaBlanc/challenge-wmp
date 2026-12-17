@@ -12,7 +12,6 @@ export const useAppEnvironment = (dynamoEndpoint = 'http://127.0.0.1:1') => {
     PAYMENT_PUBLIC_KEY: 'pub_test_placeholder',
     PAYMENT_API_URL: 'https://gateway.example.com/v1',
     PAYMENT_PRIVATE_KEY: 'priv_test_placeholder',
-    PAYMENT_EVENTS_SECRET: 'events_test_placeholder',
     PAYMENT_INTEGRITY_SECRET: 'integrity_test_placeholder',
     ALLOWED_ORIGINS: '',
     BASE_FEE_IN_CENTS: '250000',

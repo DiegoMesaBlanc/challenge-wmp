@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from '@jest/globals';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { createHash } from 'node:crypto';
 import type { Server } from 'node:http';
 import request from 'supertest';
 
@@ -11,7 +10,6 @@ import { startStubDynamo } from './support/stub-dynamo.js';
 import type { StubDynamo } from './support/stub-dynamo.types.js';
 
 const ID = '3f1b8c52-7d1e-4a52-9a53-0d4c1f6a7e10';
-const EVENTS_SECRET = 'events_test_placeholder';
 
 const order = {
   transactionId: ID,
@@ -52,22 +50,6 @@ const submitted = (status: string) => ({
     },
   },
 });
-
-const signed = (reference: string, checksum?: string) => {
-  const timestamp = 1_700_000_000;
-  return {
-    data: { transaction: { reference, status: 'APPROVED' } },
-    timestamp,
-    signature: {
-      properties: ['transaction.status'],
-      checksum:
-        checksum ??
-        createHash('sha256')
-          .update(`APPROVED${timestamp}${EVENTS_SECRET}`)
-          .digest('hex'),
-    },
-  };
-};
 
 describe('Purchase endpoints (e2e)', () => {
   let dynamo: StubDynamo;
@@ -154,31 +136,5 @@ describe('Purchase endpoints (e2e)', () => {
       .expect(200);
 
     expect(response.body).toMatchObject({ status: 'APPROVED', deliveryId: ID });
-  });
-
-  test.each([
-    ['a wrong checksum', signed(`${ID}_ref`, 'f'.repeat(64))],
-    ['a body that is not an event', { hello: 'world' }],
-    ['a list', []],
-  ])('refuses a payment event with %s', async (_, body) => {
-    const before = dynamo.requests.length;
-
-    await request(server())
-      .post('/webhooks/payment-events')
-      .send(body)
-      .expect(401, { error: { code: 'INVALID_EVENT_SIGNATURE' } });
-
-    expect(dynamo.requests).toHaveLength(before);
-  });
-
-  test('accepts a signed event whose reference is unknown and changes nothing', async () => {
-    await request(server())
-      .post('/webhooks/payment-events')
-      .send(signed(`${ID}_ref`))
-      .expect(200, { received: true });
-
-    expect(
-      dynamo.requests.filter(({ operation }) => operation !== 'GetItem'),
-    ).toHaveLength(0);
   });
 });
