@@ -2,7 +2,7 @@
 
 Backend for a small checkout app: one product purchase paid by card.
 
-**Status: in progress.** The API serves the health check, the catalog, the stock, the checkout settings and the lookup of transactions, customers and deliveries. Buying, paying and the gateway's payment events are served too. Security headers, CORS and the rate limit are still to come.
+**Status: in progress.** The API serves the health check, the catalog, the stock, the checkout settings and the lookup of transactions, customers and deliveries. Buying, paying and the gateway's payment events are served too. Security headers, CORS and a rate limit protect the public URL.
 
 ## 1. Requirements and commands
 
@@ -15,7 +15,10 @@ yarn test
 yarn test:cov
 yarn lint
 yarn build
+yarn seed
 ```
+
+`yarn seed` adds the test products that are missing to the products table named in `.env` and leaves the existing ones as they are, so it can run again at any time. It prints how many it added and how many it kept, and exits with status 1 if the database refuses one. Check the table and region in `.env` before pointing it at AWS.
 
 The settings are listed in `.env.example`. To run locally, copy it to `.env`, fill it in and point `DYNAMODB_ENDPOINT` at DynamoDB Local; the start commands load that file. Create the tables named there first, and set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` to any value. In AWS the three payment secrets are read from Parameter Store.
 
@@ -60,7 +63,9 @@ An order carries the transaction id the browser generated (a UUID, the idempoten
 
 An event is trusted only after its signature checks out, and even then it only prompts the server to ask the gateway for the real state of that charge: the event itself decides nothing, so a replayed event cannot approve a payment.
 
-An error answers `{ "error": { "code" } }`: a domain error below (404, 409, 401 or 503), `VALIDATION_FAILED` (400, 413 or 415), `ROUTE_NOT_FOUND` (404) or `INTERNAL_ERROR` (500).
+Browsers may call the API only from the origins listed in `ALLOWED_ORIGINS`; an empty list allows none. Responses carry the standard security headers. Each caller address gets 60 requests a minute per route, and 10 a minute to create an order or send a payment; beyond that the answer is 429 `RATE_LIMITED` with a `Retry-After` header. Payment events are not limited, because their signature already keeps strangers out. The count lives in memory, so every function instance counts on its own: it slows abuse down but is not a hard cap across instances. The address is counted as it arrives, so a caller that owns a whole IPv6 range can spread its requests across many addresses.
+
+An error answers `{ "error": { "code" } }`: a domain error below (404, 409, 401 or 503), `VALIDATION_FAILED` (400, 413 or 415), `RATE_LIMITED` (429), `ROUTE_NOT_FOUND` (404) or `INTERNAL_ERROR` (500).
 
 ## 4. Payment flow
 
@@ -118,7 +123,7 @@ Confirm at the gateway that no transaction exists for the reference before relea
 | Adapter             | DynamoDB and gateway calls satisfy the domain ports                                               | src/adapters/outbound/persistence/checkout-ledger.ts:21, src/adapters/outbound/payment/payment-gateway.ts:61                                                 |
 | Timeout             | Deadlines: 4 s for database and parameter calls, at most 8 s to send a charge, 5 s to look one up | src/adapters/outbound/persistence/record-repository.ts:12, src/adapters/outbound/payment/bounded-request.ts:19, src/infrastructure/config/load-secrets.ts:35 |
 
-Planned and not built yet: a rate limiter on the public URL.
+Planned and not built yet: a shared rate limit across function instances.
 
 ## 7. SOLID
 
@@ -128,7 +133,7 @@ Planned and not built yet: a rate limiter on the public URL.
 | OCP       | APPLIES | Another gateway or store is a new implementation of a port, with no change to use cases.                                                                    |
 | LSP       | APPLIES | The in-memory doubles satisfy the same ports; test/integration/checkout-ledger.spec.ts:101 describes the ledger contract.                                   |
 | ISP       | APPLIES | The stock ledger is separate from the read repositories.                                                                                                    |
-| DIP       | APPLIES | Use cases depend on ports and import no adapter. The composition root is src/app.module.ts:98; it binds the use cases to the database and gateway adapters. |
+| DIP       | APPLIES | Use cases depend on ports and import no adapter. The composition root is src/app.module.ts:86; it binds the use cases to the database and gateway adapters. |
 
 Adapters and loaders with more than one step:
 
