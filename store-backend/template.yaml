@@ -2,47 +2,97 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: Store backend API
 
+Parameters:
+  PaymentApiUrl:
+    Type: String
+    AllowedPattern: '^https://[^/?#@\\]+(/[^?#\\]*)?$'
+    Description: Base URL of the payment gateway sandbox, https only.
+  PaymentPublicKey:
+    Type: String
+    AllowedPattern: '^[\x21-\x7e]+$'
+    Description: Public key of the payment gateway sandbox.
+  AllowedOrigins:
+    Type: String
+    Default: ''
+    AllowedPattern: '^((https://[A-Za-z0-9.-]+(:[0-9]+)?|http://(localhost|127\.0\.0\.1)(:[0-9]+)?)(,(https://[A-Za-z0-9.-]+(:[0-9]+)?|http://(localhost|127\.0\.0\.1)(:[0-9]+)?))*)?$'
+    Description: Exact origins allowed to call the API, separated by commas. Empty allows none.
+  BaseFeeInCents:
+    Type: Number
+    Default: 300000
+    MinValue: 0
+  DeliveryFeeInCents:
+    Type: Number
+    Default: 1000000
+    MinValue: 0
+
 Resources:
   BackendFunction:
     Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
     Properties:
+      FunctionName: !Sub '${AWS::StackName}-api'
       CodeUri: .
       Handler: dist/lambda.handler
       Runtime: nodejs24.x
+      # Graviton costs about a fifth less per millisecond than x86.
+      Architectures:
+        - arm64
       MemorySize: 512
       Timeout: 20
+      LoggingConfig:
+        LogGroup: !Ref BackendLogGroup
       Environment:
         Variables:
           PRODUCTS_TABLE: !Ref ProductsTable
           TRANSACTIONS_TABLE: !Ref TransactionsTable
           CUSTOMERS_TABLE: !Ref CustomersTable
           DELIVERIES_TABLE: !Ref DeliveriesTable
+          PAYMENT_API_URL: !Ref PaymentApiUrl
+          PAYMENT_PUBLIC_KEY: !Ref PaymentPublicKey
+          # The three secrets are read from here, never set in this template.
+          PAYMENT_SECRETS_PATH: !Sub '/${AWS::StackName}/payment/'
+          ALLOWED_ORIGINS: !Ref AllowedOrigins
+          BASE_FEE_IN_CENTS: !Ref BaseFeeInCents
+          DELIVERY_FEE_IN_CENTS: !Ref DeliveryFeeInCents
       Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref ProductsTable
-        - DynamoDBCrudPolicy:
-            TableName: !Ref TransactionsTable
-        - DynamoDBCrudPolicy:
-            TableName: !Ref CustomersTable
-        - DynamoDBCrudPolicy:
-            TableName: !Ref DeliveriesTable
+        - Version: '2012-10-17'
+          Statement:
+            - Sid: ReadAndReserveStock
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:Scan
+                - dynamodb:UpdateItem
+              Resource: !GetAtt ProductsTable.Arn
+            - Sid: ReadAndWriteTransactionsAndCustomers
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+              Resource:
+                - !GetAtt TransactionsTable.Arn
+                - !GetAtt CustomersTable.Arn
+            # A delivery is written once and never changed.
+            - Sid: ReadAndCreateDeliveries
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+              Resource: !GetAtt DeliveriesTable.Arn
+            - Sid: ReadPaymentSecrets
+              Effect: Allow
+              Action: ssm:GetParameters
+              Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/payment/*'
 
+  # Cross-origin access is decided by the application from ALLOWED_ORIGINS, so
+  # the URL adds no CORS of its own.
   BackendFunctionUrl:
     Type: AWS::Lambda::Url
     Properties:
       AuthType: NONE
       TargetFunctionArn: !GetAtt BackendFunction.Arn
-      Cors:
-        AllowOrigins:
-          - '*'
-        AllowMethods:
-          - GET
-          - POST
-          - PATCH
-          - DELETE
-        AllowHeaders:
-          - content-type
-          - authorization
 
   BackendFunctionUrlPermission:
     Type: AWS::Lambda::Permission
@@ -60,6 +110,14 @@ Resources:
       Principal: '*'
       InvokedViaFunctionUrl: true
 
+  BackendLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-api'
+      RetentionInDays: 7
+
+  # Provisioned capacity of 1 unit stays inside the always-free allowance of
+  # 25 read and 25 write units shared by all tables of the account.
   ProductsTable:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -89,6 +147,9 @@ Resources:
       KeySchema:
         - AttributeName: id
           KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
 
   CustomersTable:
     Type: AWS::DynamoDB::Table
@@ -104,6 +165,9 @@ Resources:
       KeySchema:
         - AttributeName: id
           KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
 
   DeliveriesTable:
     Type: AWS::DynamoDB::Table
@@ -119,6 +183,9 @@ Resources:
       KeySchema:
         - AttributeName: id
           KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
 
 Outputs:
   ApiUrl:
