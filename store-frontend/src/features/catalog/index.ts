@@ -1,3 +1,4 @@
+export { ProductList } from './components/product-list/product-list';
 export { createCatalogApi } from './services/catalog-api/catalog-api';
 export type { CatalogApi } from './services/catalog-api/catalog-api.types';
 export {

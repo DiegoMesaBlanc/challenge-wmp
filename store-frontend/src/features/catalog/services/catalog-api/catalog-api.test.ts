@@ -33,6 +33,14 @@ describe('createCatalogApi', () => {
     ['a product with a text stock', [{ ...product, stock: '3' }]],
     ['a product with an unknown currency', [{ ...product, currency: 'XYZ' }]],
     ['a product that is not an object', ['sport-watch']],
+    [
+      'an image on another host',
+      [{ ...product, imageUrl: '//evil.example/x.svg' }],
+    ],
+    [
+      'an image with a full address',
+      [{ ...product, imageUrl: 'https://evil.example/x.svg' }],
+    ],
   ])('rejects %s', async (_, answer) => {
     const { client } = clientAnswering(answer);
 

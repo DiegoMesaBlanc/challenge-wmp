@@ -1,0 +1,79 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+}
+
+.image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: var(--color-background);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+.name {
+  margin: 0;
+  font-size: var(--font-size-lg);
+}
+
+.description {
+  flex: 1;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.price {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}
+
+.stock,
+.soldOut {
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.stock {
+  color: var(--color-success);
+}
+
+.soldOut {
+  color: var(--color-danger);
+}
+
+.pay {
+  min-height: var(--control-height);
+  margin-top: var(--space-2);
+  padding: 0 var(--space-4);
+  color: var(--color-primary-contrast);
+  font: inherit;
+  font-weight: var(--font-weight-bold);
+  background: var(--color-primary);
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.pay:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.pay:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

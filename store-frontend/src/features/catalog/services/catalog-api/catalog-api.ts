@@ -1,3 +1,5 @@
+import { ApiError } from '../../../../shared/api/api-error/api-error';
+import { API_ERROR } from '../../../../shared/api/api-error/api-error-codes';
 import { CURRENCIES } from '../../../../shared/constants/currency/currency';
 import type { HttpClient } from '../../../../shared/api/http-client/http-client.types';
 import {
@@ -10,6 +12,16 @@ import {
 import type { Product } from '../../types/product.types';
 import type { CatalogApi } from './catalog-api.types';
 
+// The images are served by this same site, so the path must stay on it: a
+// path that starts with two slashes would point to another host.
+const IMAGE_PATH = /^\/(?!\/)[\w\-./]*$/;
+
+const readImagePath = (record: Record<string, unknown>): string => {
+  const path = readString(record, 'imageUrl');
+  if (IMAGE_PATH.test(path)) return path;
+  throw new ApiError(API_ERROR.INVALID_RESPONSE);
+};
+
 const parseProduct = (value: unknown): Product => {
   const record = readRecord(value);
   return {
@@ -19,7 +31,7 @@ const parseProduct = (value: unknown): Product => {
     priceInCents: readInteger(record, 'priceInCents'),
     currency: readOneOf(record, 'currency', CURRENCIES),
     stock: readInteger(record, 'stock'),
-    imageUrl: readString(record, 'imageUrl'),
+    imageUrl: readImagePath(record),
   };
 };
 
