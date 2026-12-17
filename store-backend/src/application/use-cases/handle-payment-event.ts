@@ -7,14 +7,18 @@ import type { HandlePaymentEventDependencies } from './handle-payment-event.type
 export const handlePaymentEvent =
   ({ verifier, transactions, reconcile }: HandlePaymentEventDependencies) =>
   async (payload: unknown): Promise<Result<undefined, DomainError>> =>
-    andThen(verifier.verify(payload), ({ reference }) =>
-      andThen(
-        transactions.findById(transactionIdFromReference(reference)),
+    andThen(verifier.verify(payload), ({ reference }) => {
+      const transactionId = transactionIdFromReference(reference);
+      // A reference with no id in front names no transaction.
+      if (!transactionId) return ok(undefined);
+
+      return andThen(
+        transactions.findById(transactionId),
         async (transaction) => {
           // An unknown or outdated reference leaves nothing to apply.
           if (transaction?.gatewayReference !== reference) return ok(undefined);
 
           return map(await reconcile(transaction), () => undefined);
         },
-      ),
-    );
+      );
+    });

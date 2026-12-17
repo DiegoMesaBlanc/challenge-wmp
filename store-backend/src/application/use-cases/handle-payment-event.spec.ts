@@ -39,6 +39,14 @@ describe('handlePaymentEvent', () => {
     expect(reconcile).toHaveBeenCalledWith(stored);
   });
 
+  test('ignores a reference that names no transaction', async () => {
+    const { store, reconcile, handle } = setup(verified('_ref'));
+
+    await expect(handle({})).resolves.toEqual(nothing);
+    expect(store.calls).not.toContain('findTransaction');
+    expect(reconcile).not.toHaveBeenCalled();
+  });
+
   test('rejects an event with an invalid signature', async () => {
     const { store, reconcile, handle } = setup({
       verify: () => ({
