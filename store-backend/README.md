@@ -2,7 +2,7 @@
 
 Backend for a small checkout app: one product purchase paid by card.
 
-**Status: in progress.** The domain layer, the use cases, the DynamoDB and payment gateway adapters and the configuration loader are in place. The HTTP endpoints are not built yet, so nothing is connected to the running application. The sections below describe the agreed design.
+**Status: in progress.** The API serves the health check, the catalog, the stock and the checkout settings. Reading records, buying and the payment events are built as use cases but have no endpoint yet.
 
 ## 1. Requirements and commands
 
@@ -17,7 +17,7 @@ yarn lint
 yarn build
 ```
 
-The settings are listed in `.env.example`. In AWS the three payment secrets are read from Parameter Store.
+The settings are listed in `.env.example`. To run locally, copy it to `.env`, fill it in and point `DYNAMODB_ENDPOINT` at DynamoDB Local; the start commands load that file. Create the tables named there first, and set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` to any value. In AWS the three payment secrets are read from Parameter Store.
 
 The integration tests need [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.html). They refuse any endpoint that is not on this machine.
 
@@ -40,6 +40,17 @@ Hexagonal (ports and adapters), in these layers:
 - infrastructure: configuration
 
 The application module is the composition root.
+
+## API
+
+| Method and path                       | Answer                                     |
+| ------------------------------------- | ------------------------------------------ |
+| `GET /health`                         | `{ "status": "ok" }`                       |
+| `GET /products`, `GET /products/:id`  | products with price and stock              |
+| `GET /stock`, `GET /stock/:productId` | `{ "productId", "units" }`                 |
+| `GET /checkout/config`                | fees, currency, gateway URL and public key |
+
+An error answers `{ "error": { "code" } }`: a domain error below (404, 409, 401 or 503), `VALIDATION_FAILED` (400, 413 or 415), `ROUTE_NOT_FOUND` (404) or `INTERNAL_ERROR` (500).
 
 ## 4. Payment flow
 
@@ -97,17 +108,17 @@ Confirm at the gateway that no transaction exists for the reference before relea
 | Adapter             | DynamoDB and gateway calls satisfy the domain ports                                               | src/adapters/outbound/persistence/checkout-ledger.ts:21, src/adapters/outbound/payment/payment-gateway.ts:61                                                 |
 | Timeout             | Deadlines: 4 s for database and parameter calls, at most 8 s to send a charge, 5 s to look one up | src/adapters/outbound/persistence/record-repository.ts:12, src/adapters/outbound/payment/bounded-request.ts:19, src/infrastructure/config/load-secrets.ts:35 |
 
-Planned and not built yet: the HTTP controllers, the composition root and a rate limiter on the public URL.
+Planned and not built yet: the record and purchase endpoints and a rate limiter on the public URL.
 
 ## 7. SOLID
 
-| Principle | Status  | How                                                                                                                                                         |
-| --------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| SRP       | APPLIES | Each use case does one operation; src/application/use-cases/reconcile-transaction.ts:64 only settles a processing transaction.                              |
-| OCP       | APPLIES | Another gateway or store is a new implementation of a port, with no change to use cases.                                                                    |
-| LSP       | APPLIES | The in-memory doubles satisfy the same ports; test/integration/checkout-ledger.spec.ts:101 describes the ledger contract.                                   |
-| ISP       | APPLIES | The stock ledger is separate from the read repositories.                                                                                                    |
-| DIP       | APPLIES | Use cases depend on ports and import no adapter. The composition root is src/app.module.ts:9; it binds nothing yet, the wiring arrives with the HTTP layer. |
+| Principle | Status  | How                                                                                                                                                    |
+| --------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| SRP       | APPLIES | Each use case does one operation; src/application/use-cases/reconcile-transaction.ts:64 only settles a processing transaction.                         |
+| OCP       | APPLIES | Another gateway or store is a new implementation of a port, with no change to use cases.                                                               |
+| LSP       | APPLIES | The in-memory doubles satisfy the same ports; test/integration/checkout-ledger.spec.ts:101 describes the ledger contract.                              |
+| ISP       | APPLIES | The stock ledger is separate from the read repositories.                                                                                               |
+| DIP       | APPLIES | Use cases depend on ports and import no adapter. The composition root is src/app.module.ts:43; it binds the catalog use cases to the database adapter. |
 
 Adapters and loaders with more than one step:
 
