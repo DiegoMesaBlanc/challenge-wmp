@@ -44,6 +44,16 @@ Hexagonal (ports and adapters), in these layers:
 
 The application module is the composition root.
 
+```
+HTTP request
+  -> controller    validates the body, calls one use case, shapes the answer
+  -> use case      business rules; returns a Result (ok or error) and never throws
+  -> port          an interface owned by the domain: repository, gateway, clock
+  -> adapter       DynamoDB or the payment gateway implements the port
+```
+
+Railway oriented programming: a use case is a chain of steps that each return a `Result`. A failed step skips the rest and its error reaches the controller, which turns it into an HTTP status. Controllers hold no business rules.
+
 ## API
 
 | Method and path                       | Answer                                                                                                                                    |
@@ -71,14 +81,22 @@ An error answers `{ "error": { "code" } }`: a domain error below (404, 409, 401 
 
 Reserve stock and move the transaction to `PROCESSING` atomically. Send the charge once. Query the gateway for the final status. A successful payment assigns a delivery; a declined one returns the stock. The browser tokenizes the card, so card numbers and CVV do not reach the backend. Stock is returned after proof that no charge happened.
 
-## 5. Data model (DynamoDB, key `id`)
+## 5. Data model (DynamoDB)
 
-- `products`: name, description, price in cents, currency, stock, image URL
-- `transactions`: status, product, quantity, amounts, customer, delivery address, gateway reference, timestamps
-- `customers`: full name, email, phone
-- `deliveries`: one per successful payment, with address and status
+Four tables, one per entity. Each has the partition key `id` (string) and nothing else: no sort key and no secondary index, because every request reads one record by its id. The only scan lists the catalog, which holds a handful of products.
 
-Card data is not part of this model. Personal data expires: 24 hours if unpaid, 90 days after a final status.
+| Table          | `id` is                      | Attributes                                                                                                                                                                                                                                                                                                                                          |
+| -------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `products`     | a readable slug              | `name`, `description`, `priceInCents`, `currency`, `stock`, `imageUrl`                                                                                                                                                                                                                                                                              |
+| `transactions` | a UUID the browser generates | `status`, `statusReason`, `productId`, `quantity`, `amounts` (`productInCents`, `baseFeeInCents`, `deliveryFeeInCents`, `totalInCents`, `currency`), `customerId`, `deliveryAddress` (`address`, `city`, `region`), `createdAt`, `updatedAt`, `reservedAt`, `submittedAt`, `submitClaimId`, `gatewayReference`, `gatewayTransactionId`, `expiresAt` |
+| `customers`    | a UUID the server generates  | `fullName`, `email`, `phone`, `createdAt`, `expiresAt`                                                                                                                                                                                                                                                                                              |
+| `deliveries`   | the id of its transaction    | `transactionId`, `customerId`, `productId`, `address`, `city`, `region`, `status`, `createdAt`, `expiresAt`                                                                                                                                                                                                                                         |
+
+References: a transaction points to a product (`productId`) and a customer (`customerId`). A delivery exists only for an approved transaction and shares its id, so a delivery is read with the id of the transaction.
+
+A transaction moves `PENDING` -> `PROCESSING` -> `APPROVED`, `DECLINED`, `VOIDED` or `ERROR`. The unit of stock is taken in the same atomic write that moves it to `PROCESSING`, and returned in the write that settles it as declined, voided or failed, so stock never moves twice for one transaction.
+
+Card data is not part of this model. Personal data expires through the `expiresAt` attribute (epoch seconds, DynamoDB time to live): 24 hours if unpaid, 90 days after a final status. Amounts are integers in cents, and the server computes them from the stored price and the configured fees.
 
 ## Local database and AWS
 
@@ -168,6 +186,23 @@ Known limit: a payment can stay processing, with its unit held, in these cases:
   landed after the request ended), so no charge was sent.
 
 Confirm at the gateway that no transaction exists for the reference before releasing it by hand.
+
+## Tests and coverage
+
+Jest 30 runs the unit tests, which sit beside the code they test, and the end-to-end tests in `test/`, which start the real application module against a stub of the database.
+
+```
+yarn test        # all tests
+yarn test:cov    # with the coverage report; the HTML report is written to coverage/
+```
+
+Result of `yarn test:cov` on 2026-12-17: 41 suites and 384 tests passed.
+
+| Statements | Branches | Functions | Lines   |
+| ---------- | -------- | --------- | ------- |
+| 99.42 %    | 95.36 %  | 98.62 %   | 99.87 % |
+
+The integration tests in `test/integration` check the atomic stock and status writes against DynamoDB Local (`yarn test:integration`, see section 1). They are not part of these figures.
 
 ## 6. Design patterns
 
