@@ -33,6 +33,10 @@ describe('Lambda handler (e2e)', () => {
       expect(response).toMatchObject({
         statusCode: 200,
         body: '{"status":"ok"}',
+        // Set by the shared app setup, which the handler must apply too.
+        headers: expect.objectContaining({
+          'x-content-type-options': 'nosniff',
+        }),
       });
     }
     expect(create).toHaveBeenCalledTimes(2);

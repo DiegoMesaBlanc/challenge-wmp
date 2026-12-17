@@ -21,7 +21,9 @@ import type { createTransaction as createTransactionUseCase } from '../../../app
 import type { getTransaction as getTransactionUseCase } from '../../../application/use-cases/get-transaction.js';
 import type { processPayment as processPaymentUseCase } from '../../../application/use-cases/process-payment.js';
 import { TRANSACTION_STATUS } from '../../../domain/entities/transaction-status-values.js';
+import { LimitRate } from './rate-limit.decorators.js';
 import { toTransactionView } from './presenters.js';
+import { WRITE_LIMIT } from './rate-limits.js';
 import { createTransactionSchema, idSchema, paymentSchema } from './schemas.js';
 import { unwrap } from './unwrap.js';
 import { ValidationPipe } from './validation.pipe.js';
@@ -40,6 +42,7 @@ export class TransactionsController {
   ) {}
 
   @Post()
+  @LimitRate(WRITE_LIMIT)
   async create(
     @Body(new ValidationPipe(createTransactionSchema))
     command: z.infer<typeof createTransactionSchema>,
@@ -48,6 +51,7 @@ export class TransactionsController {
   }
 
   @Post(':id/payment')
+  @LimitRate(WRITE_LIMIT)
   @HttpCode(HttpStatus.OK)
   async pay(
     @Param('id', new ValidationPipe(idSchema)) id: string,

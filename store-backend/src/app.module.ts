@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
 import { Logger, Module } from '@nestjs/common';
-import { APP_FILTER } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 
+import { RateLimitGuard } from './adapters/inbound/http/rate-limit.guard.js';
 import { CheckoutConfigController } from './adapters/inbound/http/checkout-config.controller.js';
 import { CustomersController } from './adapters/inbound/http/customers.controller.js';
 import { DeliveriesController } from './adapters/inbound/http/deliveries.controller.js';
@@ -15,7 +16,6 @@ import { TransactionsController } from './adapters/inbound/http/transactions.con
 import { createPaymentEventVerifier } from './adapters/outbound/payment/event-verifier.js';
 import { createPaymentGateway } from './adapters/outbound/payment/payment-gateway.js';
 import { createCheckoutLedger } from './adapters/outbound/persistence/checkout-ledger.js';
-import { createDynamoClient } from './adapters/outbound/persistence/create-dynamo-client.js';
 import type { PersistenceContext } from './adapters/outbound/persistence/persistence.types.js';
 import { createProductRepository } from './adapters/outbound/persistence/product-repository.js';
 import { createRecordRepository } from './adapters/outbound/persistence/record-repository.js';
@@ -77,23 +77,11 @@ import type {
   PaymentSecrets,
 } from './infrastructure/config/config.types.js';
 import { loadConfig } from './infrastructure/config/load-config.js';
+import { createPersistence } from './infrastructure/create-persistence.js';
 import {
   createSsmClient,
   loadSecrets,
 } from './infrastructure/config/load-secrets.js';
-
-const createPersistence = (config: AppConfig): PersistenceContext => {
-  const logger = new Logger('Persistence');
-
-  return {
-    client: createDynamoClient({
-      region: config.region,
-      endpoint: config.dynamoEndpoint,
-    }),
-    tables: config.tables,
-    reportFailure: (failure) => logger.error(failure),
-  };
-};
 
 @Module({
   controllers: [
@@ -108,6 +96,7 @@ const createPersistence = (config: AppConfig): PersistenceContext => {
   ],
   providers: [
     { provide: APP_FILTER, useClass: ErrorFilter },
+    { provide: APP_GUARD, useClass: RateLimitGuard },
     { provide: APP_CONFIG, useFactory: () => loadConfig(process.env) },
     {
       provide: PERSISTENCE,
