@@ -11,9 +11,7 @@ import type {
 } from './reconcile-transaction.types.js';
 import { TRANSACTION_STATUS } from '../../domain/entities/transaction-status-values.js';
 import { STATUS_REASON } from '../../domain/entities/status-reason-values.js';
-
-// Longer than the function timeout, so no request can still be submitting.
-const UNCLAIMED_RELEASE_MS = 30_000;
+import { TIME_BUDGET } from '../../domain/rules/time-budgets.js';
 
 const releaseIfAbandoned = async (
   dependencies: ReconcileTransactionDependencies,
@@ -21,7 +19,10 @@ const releaseIfAbandoned = async (
 ): Promise<Result<Transaction, DomainError>> => {
   const { reservedAt, id } = transaction;
   const now = dependencies.clock.now().getTime();
-  if (!reservedAt || now - Date.parse(reservedAt) <= UNCLAIMED_RELEASE_MS) {
+  if (
+    !reservedAt ||
+    now - Date.parse(reservedAt) <= TIME_BUDGET.UNCLAIMED_RELEASE_MS
+  ) {
     return ok(transaction);
   }
 

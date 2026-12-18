@@ -20,7 +20,7 @@ export interface CreatePendingInput {
   readonly customer: Customer;
 }
 
-export interface ReserveInput {
+interface ReserveInput {
   readonly transactionId: string;
   readonly productId: string;
   readonly customerId: string;
@@ -28,13 +28,13 @@ export interface ReserveInput {
   readonly reservedAt: string;
 }
 
-export interface ClaimInput {
+interface ClaimInput {
   readonly transactionId: string;
   readonly submitClaimId: string;
   readonly submittedAt: string;
 }
 
-export interface AttachGatewayTransactionInput {
+interface AttachGatewayTransactionInput {
   readonly transactionId: string;
   readonly gatewayTransactionId: string;
   readonly updatedAt: string;
@@ -54,7 +54,7 @@ export interface ReleaseInput {
   readonly onlyIfUnclaimed: boolean;
 }
 
-export interface ApproveInput {
+interface ApproveInput {
   readonly transaction: Transaction;
   readonly delivery: Delivery;
   readonly updatedAt: string;

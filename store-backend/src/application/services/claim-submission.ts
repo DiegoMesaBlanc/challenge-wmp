@@ -9,10 +9,9 @@ import type {
 } from './claim-submission.types.js';
 import { DOMAIN_ERROR } from '../../domain/errors/domain-error-codes.js';
 import { CLAIM_RESULT } from '../../domain/ports/ledger-results.js';
+import { TIME_BUDGET } from '../../domain/rules/time-budgets.js';
 import { TRANSACTION_STATUS } from '../../domain/entities/transaction-status-values.js';
 
-// Leaves room for the gateway call inside the function timeout.
-const SUBMIT_BUDGET_MS = 8000;
 const CLAIM_ATTEMPTS = 2;
 
 const attemptClaim = async (
@@ -25,7 +24,7 @@ const attemptClaim = async (
   const { clock, ledger, transactions } = dependencies;
   const busy = err({ code: DOMAIN_ERROR.SERVICE_BUSY });
   const now = clock.now();
-  if (now.getTime() - startedAt.getTime() >= SUBMIT_BUDGET_MS) return busy;
+  if (now.getTime() - startedAt.getTime() >= TIME_BUDGET.SUBMIT_MS) return busy;
 
   const written = await ledger.claim({
     transactionId: transaction.id,

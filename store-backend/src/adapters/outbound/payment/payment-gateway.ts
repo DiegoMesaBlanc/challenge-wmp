@@ -17,10 +17,10 @@ import type {
   PaymentGatewaySettings,
 } from './payment.types.js';
 import { DOMAIN_ERROR } from '../../../domain/errors/domain-error-codes.js';
+import { TIME_BUDGET } from '../../../domain/rules/time-budgets.js';
 import { CHARGE_OUTCOME } from '../../../domain/ports/charge-outcome-kinds.js';
 import { GATEWAY_OPERATION } from './gateway-operations.js';
 
-const READ_LIMIT_MS = 5000;
 const PAYMENT_METHOD = 'CARD';
 
 const integritySignature = (
@@ -100,7 +100,12 @@ export const createPaymentGateway = (
     path: string,
     schema: z.ZodType<T>,
   ): Promise<Result<T, DomainError>> => {
-    const reply = await send(GATEWAY_OPERATION.FIND, path, {}, READ_LIMIT_MS);
+    const reply = await send(
+      GATEWAY_OPERATION.FIND,
+      path,
+      {},
+      TIME_BUDGET.GATEWAY_LOOKUP_MS,
+    );
     if (!reply) return busy;
 
     const parsed =

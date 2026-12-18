@@ -1,5 +1,6 @@
 import type { SSMClientConfig } from '@aws-sdk/client-ssm';
 
+import type { TableNames } from '../../adapters/outbound/persistence/persistence.types.js';
 import type { CheckoutConfig } from '../../domain/entities/checkout-config.js';
 
 export type Environment = Readonly<Record<string, string | undefined>>;
@@ -7,12 +8,7 @@ export type Environment = Readonly<Record<string, string | undefined>>;
 export interface AppConfig {
   readonly region: string;
   readonly dynamoEndpoint?: string;
-  readonly tables: {
-    readonly products: string;
-    readonly transactions: string;
-    readonly customers: string;
-    readonly deliveries: string;
-  };
+  readonly tables: TableNames;
   readonly checkout: CheckoutConfig;
   readonly allowedOrigins: readonly string[];
   readonly secretsPath?: string;

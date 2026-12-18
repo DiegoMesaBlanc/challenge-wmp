@@ -1,3 +1,4 @@
+import { withDeadline } from '../with-deadline.js';
 import type { GatewayReply } from './payment.types.js';
 
 const parseJson = (text: string): unknown => {
@@ -15,17 +16,12 @@ export const boundedRequest = async (
   init: RequestInit,
   timeLimitMs: number,
 ): Promise<GatewayReply> => {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeLimitMs);
-
-  try {
+  return withDeadline(timeLimitMs, async (signal) => {
     const response = await fetch(url, {
       ...init,
       redirect: 'error',
-      signal: controller.signal,
+      signal,
     });
     return { status: response.status, body: parseJson(await response.text()) };
-  } finally {
-    clearTimeout(timeoutId);
-  }
+  });
 };

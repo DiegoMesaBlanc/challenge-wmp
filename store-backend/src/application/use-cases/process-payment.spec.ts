@@ -1,7 +1,7 @@
 import { describe, expect, jest, test } from '@jest/globals';
 
 import type { AuditLog } from '../../domain/ports/audit-log.js';
-import type { ClaimInput } from '../../domain/ports/checkout-ledger.js';
+import type { CheckoutLedger } from '../../domain/ports/checkout-ledger.js';
 import type { CustomerRepository } from '../../domain/ports/customer-repository.js';
 import { chargeTimeLimit } from '../../domain/rules/charge-time-limit.js';
 import { createFakeClock } from '../../testing/fake-clock.js';
@@ -245,7 +245,7 @@ describe('processPayment', () => {
   test('sends the charge when the first claim write arrives late', async () => {
     const { store, fake, dependencies } = setup();
     fake.respond({ kind: 'ACCEPTED', charge });
-    const late: ClaimInput[] = [];
+    const late: Parameters<CheckoutLedger['claim']>[0][] = [];
     const pay = processPayment({
       ...dependencies,
       ledger: {
@@ -311,7 +311,7 @@ describe('processPayment', () => {
         ...dependencies,
         ledger: {
           ...store.ledger,
-          claim: (input: ClaimInput) => {
+          claim: (input: Parameters<CheckoutLedger['claim']>[0]) => {
             clock.advance(claimTakes);
             return store.ledger.claim(input);
           },
