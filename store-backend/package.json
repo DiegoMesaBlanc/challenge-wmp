@@ -17,6 +17,7 @@
     "lint": "oxlint --type-aware src/ test/",
     "test": "NODE_OPTIONS=--experimental-vm-modules jest",
     "test:watch": "NODE_OPTIONS=--experimental-vm-modules jest --watch",
+    "test:unit": "NODE_OPTIONS=--experimental-vm-modules jest --testPathIgnorePatterns=e2e-spec",
     "test:cov": "NODE_OPTIONS=--experimental-vm-modules jest --coverage",
     "test:debug": "node --experimental-vm-modules --inspect-brk node_modules/jest/bin/jest.js --runInBand",
     "test:integration": "LEDGER_STORE=dynamodb NODE_OPTIONS=--experimental-vm-modules jest --config jest.integration.config.js",
