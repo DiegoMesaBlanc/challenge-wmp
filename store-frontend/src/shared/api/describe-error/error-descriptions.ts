@@ -39,6 +39,11 @@ export const ERROR_DESCRIPTIONS = {
     message: 'This product is no longer available.',
     retryable: false,
   },
+  GATEWAY_NOT_ALLOWED: {
+    message:
+      'The payment service is not the one this site is set up for. Your card was not used.',
+    retryable: false,
+  },
   TRANSACTION_NOT_FOUND: {
     message: 'We could not find this order.',
     retryable: false,

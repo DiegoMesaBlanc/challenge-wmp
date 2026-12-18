@@ -15,7 +15,7 @@ export const CHECKOUT_FORM_LIMIT = {
 } as const;
 
 // The ones offered in the list, all inside the limit above.
-export const INSTALLMENT_OPTIONS = [1, 3, 6, 12, 24, 36];
+export const INSTALLMENT_OPTIONS = [1, 3, 6, 12, 24, 36] as const;
 
 export const EMPTY_CHECKOUT_FORM: CheckoutFormValues = {
   cardNumber: '',

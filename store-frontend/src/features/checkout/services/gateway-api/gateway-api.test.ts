@@ -13,7 +13,9 @@ const KEY = 'pub_test_key';
 const gatewayWith = (fetchFn: FetchLike) =>
   createGatewayApi({
     client: createHttpClient({
-      ...readGatewayClientOptions({ paymentApiUrl: BASE, publicKey: KEY }),
+      ...readGatewayClientOptions({ paymentApiUrl: BASE, publicKey: KEY }, [
+        new URL(BASE).origin,
+      ]),
       fetchFn,
     }),
     publicKey: KEY,

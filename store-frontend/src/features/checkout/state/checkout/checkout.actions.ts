@@ -132,6 +132,9 @@ export const submitPayment =
       // A transaction that was created but not paid is reused for the same
       // order, so a retry after a card error does not leave a trail of orders.
       // If the customer changed anything, the old order is left behind.
+      // Built first: a gateway this build refuses must not leave an order
+      // holding stock behind.
+      const gateway = extra.createGatewayApi(config);
       const key = orderKeyOf(order);
       let created: Transaction;
       if (
@@ -153,7 +156,6 @@ export const submitPayment =
       }
       dispatch(orderCreated({ transaction: created, key }));
 
-      const gateway = extra.createGatewayApi(config);
       const acceptance = await gateway.getAcceptance();
       const cardToken = await gateway.tokenizeCard(card);
 

@@ -11,7 +11,7 @@ describe('describeError', () => {
     });
   });
 
-  test.each(['OUT_OF_STOCK', 'PRODUCT_NOT_FOUND'])(
+  test.each(['OUT_OF_STOCK', 'PRODUCT_NOT_FOUND', 'GATEWAY_NOT_ALLOWED'])(
     'says that asking again will not help when the code is %s',
     (code) => {
       expect(describeError(code).retryable).toBe(false);

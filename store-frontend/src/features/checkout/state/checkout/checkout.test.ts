@@ -375,6 +375,22 @@ describe('paying', () => {
     expect(selectCheckoutErrorCode(store.getState())).toBe('OUT_OF_STOCK');
   });
 
+  test('opens no order and reads no card when the gateway is not an allowed one', async () => {
+    const { store, services, checkoutApi, gateway } = setup();
+    jest.mocked(services.createGatewayApi).mockImplementationOnce(() => {
+      throw new ApiError('GATEWAY_NOT_ALLOWED');
+    });
+
+    await store.dispatch(submitPayment(request));
+
+    expect(selectCheckoutStatus(store.getState())).toBe('failed');
+    expect(selectCheckoutErrorCode(store.getState())).toBe(
+      'GATEWAY_NOT_ALLOWED',
+    );
+    expect(checkoutApi.createTransaction).not.toHaveBeenCalled();
+    expect(gateway.tokenizeCard).not.toHaveBeenCalled();
+  });
+
   test('does not ask for the transaction when the backend refuses the payment', async () => {
     const { store, checkoutApi } = setup({
       pay: async () => {

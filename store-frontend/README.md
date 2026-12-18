@@ -26,11 +26,16 @@ yarn format:check
 
 One setting, read when the app starts (in development) or when it is built (in production):
 
-| Name           | Meaning                    |
-| -------------- | -------------------------- |
-| `VITE_API_URL` | Address of the backend API |
+| Name                   | Meaning                                                   |
+| ---------------------- | --------------------------------------------------------- |
+| `VITE_API_URL`         | Address of the backend API                                |
+| `VITE_GATEWAY_ORIGINS` | Origins the payment gateway may have, separated by commas |
 
 `.env.example` shows the local value. To run locally, copy it to `.env.local`, which git ignores, and start the backend from `store-backend` (`yarn start:dev`, port 3000 by default). The backend needs its own `.env` (copied from its `.env.example`), a DynamoDB Local with the tables created, and `ALLOWED_ORIGINS` including `http://localhost:5173`, which is the address of `yarn dev`; its README explains each step. Then run `yarn dev`.
+
+The card is sent to the address the backend names as its gateway, so the app only accepts a gateway whose origin is listed in `VITE_GATEWAY_ORIGINS` and refuses any other before the card is read. The address the backend uses is public: it comes back as `paymentApiUrl` in `GET /checkout/config`. The value in `.env.example` is a placeholder, so put the real origin in `.env.local` or payments are refused. A production build (`yarn build`) stops with a message when either variable is missing or wrong, and `yarn dev` shows a page that names the setting instead of a blank one.
+
+To use the deployed backend instead of the local one, put its address in the same `.env.local` (the `ApiUrl` output that the backend README tells how to read) and start `yarn dev` again, because Vite reads the file when it starts. A deployed API only answers the browsers whose origin is in its `AllowedOrigins` setting, so `http://localhost:5173` has to be listed there.
 
 The value is checked before anything is drawn. The app refuses to start, leaving the page empty and writing the reason in the browser console (for example `VITE_API_URL is not set`), when the value is missing, is not a valid address, uses plain `http` for a host other than `localhost` or `127.0.0.1`, carries a user name or password, or carries a query or a fragment. A build for a real site must therefore point at an `https` address.
 
@@ -40,20 +45,20 @@ Nothing secret lives in the frontend. The gateway's public key and address are n
 
 ## 3. Stack
 
-React 19, Redux Toolkit 2 with react-redux, TypeScript 6, Vite 8, CSS Modules, zod 4 for the form rules. Tests use Jest 30 with Testing Library. There is no router: the app has one page and the checkout is a modal over it.
+React 19, Redux Toolkit 2 with react-redux, TypeScript 6, Vite 8, CSS Modules, zod 4 for the form rules. The colors of the stylesheets come from the design tokens in `src/app/styles/tokens.css`, which the components read with `var()`. Tests use Jest 30 with Testing Library. There is no router: the app has one page and the checkout is a modal over it.
 
 ## 4. Architecture
 
 Feature-driven, in `src/`:
 
-- `app/`: the screen that joins the features, the store, the error boundary, the browser storage and the global styles.
+- `app/`: the screen that joins the features, the header, the store, the error boundary, the browser storage, the design tokens and the global styles.
 - `shared/`: code that no single feature owns: the HTTP client with its timeout, the safe building of paths, the typed API error, the reading of the API address, price formatting.
 - `features/catalog/`: the product list and its state.
 - `features/checkout/`: the modal, the form and its rules, the payment flow and its state, and the clients for the backend and the gateway.
 
-Inside a feature, each component, hook, service and state unit has its own folder under `components/`, `hooks/`, `services/` or `state/`, with its test and its styles next to it, while the shared type files of the feature sit together in `types/` and its constants in `constants/`. The code outside a feature uses only what its `index.ts` exports (some tests import deeper on purpose, to build their fixtures). A feature never imports the inside of another one. Test support (the store with fake services) is in `testing/` and holds no test cases.
+Inside a feature, each component, hook, service and state unit has its own folder under `components/`, `hooks/`, `services/` or `state/`, with its styles next to it and, where it holds logic, its test, while the shared type files of the feature sit together in `types/` and its constants in `constants/`. The code outside a feature uses only what its `index.ts` exports (some tests import deeper on purpose, to build their fixtures). A feature never imports the inside of another one. Test support (the store with fake services) is in `testing/` and holds no test cases.
 
-`src/main.tsx` is the only place that builds the real clients and gives them to the store. Everything else receives its services through the store, which is why the tests can hand in fakes.
+`src/app/store/create-app-store/create-app-store.ts` is the only place that builds the real clients and gives them to the store, and `src/main.tsx` only reads the settings and draws the app or the page that names a wrong setting. Everything else receives its services through the store, which is why the tests can hand in fakes.
 
 ### State
 
@@ -68,9 +73,9 @@ The state is written as actions, reducer and selectors in separate files (`*.act
 5. If the bank is still working, the app asks for the transaction (`GET /transactions/:id`) up to 10 times, 2 seconds apart.
 6. The final status replaces the form with the result: approved, declined, voided or failed, with the product, the total and the order number, which is the transaction id.
 
-Going back to the products asks for the list again, so the stock shown is the current one. After a declined or failed payment the customer can start again with another card.
+Going back to the products after a payment was tried, or after one failed, asks for the list again, so the stock shown is the current one. After a declined or failed payment the customer can start again with another card.
 
-Failures are never retried by themselves. A failed step shows its error code with a "Try again" button, a payment still in the bank's hands shows "Check again", and the only repeated calls are the bounded status checks above. A purchase that was created and not paid is reused when the same order is sent again, so a retry does not leave a trail of transactions. Every call has a timeout: 25 seconds for the backend and 20 for the gateway.
+Failures are never retried by themselves, with one exception: when the answer to the payment call is lost (a timeout, a network error or an answer the app cannot read), the app asks the backend once for the transaction and shows what it says, because the payment may have gone through. A failed step shows a sentence that says what happened, never the raw error code: with a "Try again" button when asking again can help, and with "Back to products" when it cannot, as when the product ran out of stock. A payment still in the bank's hands shows "Check again", and closing the window at that point warns first and shows the order number. The only repeated calls are the bounded status checks above. A purchase that was created and not paid is reused when the same order is sent again, and the transaction id is picked once per order and sent again if the answer to its creation is lost, so a retry does not leave a trail of transactions. Every call has a timeout: 25 seconds for the backend and 20 for the gateway.
 
 ### What the browser keeps
 
@@ -87,13 +92,13 @@ yarn test
 yarn test:cov
 ```
 
-Jest fails the run if the global coverage drops below 80 % in statements, branches, functions or lines. The last run of `yarn test:cov`: 24 suites and 242 tests passed, with
+Jest fails the run if the global coverage drops below 80 % in statements, branches, functions or lines. The last run of `yarn test:cov`: 28 suites and 287 tests passed, with
 
 | Statements | Branches | Functions | Lines   |
 | ---------- | -------- | --------- | ------- |
-| 99.39 %    | 95.53 %  | 99.32 %   | 99.78 % |
+| 98.97 %    | 95.92 %  | 98.24 %   | 99.44 % |
 
-`src/main.tsx` is left out of the coverage on purpose: it only wires the real clients and has no logic. The tests sit next to the code they test, and cover the logic (formatting and rules of the form, card brand, API readers, the HTTP client, the reducers and thunks, the polling and its limits) and the screens through Testing Library.
+`src/main.tsx` is left out of the coverage on purpose: it only reads the settings and draws the app or the page that names a wrong setting. The wiring it uses (`create-app-store`) and the settings check are covered. The tests sit next to the code they test, and cover the logic (formatting and rules of the form, card brand, API readers, the HTTP client, the reducers and thunks, the polling and its limits) and the screens through Testing Library.
 
 ## 6. Security notes
 
@@ -102,7 +107,7 @@ Jest fails the run if the global coverage drops below 80 % in statements, branch
 - Plain `http` is accepted only for the machine of the developer.
 - Image paths from the API must stay inside `/images`, and every value put in a request path is encoded.
 - The Redux state inspector is on only in development builds, because the state holds the order.
-- The gateway address comes from the backend, which is set up with the sandbox one, so the cards to try are the sandbox test cards. The frontend does not check which gateway it was given.
+- The gateway address comes from the backend, which is set up with the sandbox one, so the cards to try are the sandbox test cards. The frontend only sends the card to a gateway whose origin is in `VITE_GATEWAY_ORIGINS`, but it does not check that the gateway is the sandbox one, and the "Test mode" label in the header is fixed text, not a check.
 
 ## 7. Deploy
 

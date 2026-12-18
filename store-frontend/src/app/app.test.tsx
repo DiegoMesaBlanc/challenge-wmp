@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 
 import { renderWithStore } from '../../testing/render-with-store';
 import { productSelected } from '../features/catalog';
-import type { Product } from '../features/catalog';
+import type { Product } from '../features/catalog/types/product.types';
 import type { CheckoutApi } from '../features/checkout/services/checkout-api/checkout-api.types';
 import {
   checkoutRestored,
