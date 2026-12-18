@@ -1,0 +1,3 @@
+export const CHECKOUT_ERROR = {
+  STILL_PROCESSING: 'PAYMENT_STILL_PROCESSING',
+} as const;

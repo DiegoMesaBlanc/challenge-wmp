@@ -3,8 +3,8 @@ import type {
   CheckoutFormValues,
 } from '../../types/checkout-form.types';
 
-// The text limits are the ones the backend enforces, so what passes here is
-// not refused there.
+// The text limits and the email rule are the ones the backend enforces (its
+// zod schema), so what passes here is not refused there.
 const LIMIT = {
   CARD_DIGITS: { min: 13, max: 19 },
   CVC_DIGITS: { min: 3, max: 4 },
@@ -13,11 +13,14 @@ const LIMIT = {
   ADDRESS: 200,
   CITY: 80,
   REGION: 80,
+  EMAIL: 254,
   INSTALLMENTS: { min: 1, max: 36 },
 } as const;
 
 const EXPIRY = /^(\d{2})\/(\d{2})$/;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Same pattern as the email check of the backend validation library.
+const EMAIL =
+  /^(?:[A-Za-z0-9_'+-]+\.)*[A-Za-z0-9_'+-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
 const PHONE = /^\+?[0-9]{7,15}$/;
 
 // Catches a mistyped number before the gateway has to say so.
@@ -92,7 +95,10 @@ export const validateCheckoutForm = (
         ? undefined
         : `Choose from ${LIMIT.INSTALLMENTS.min} to ${LIMIT.INSTALLMENTS.max} installments`,
     fullName: requiredText(values.fullName, LIMIT.FULL_NAME, 'The full name'),
-    email: EMAIL.test(values.email.trim()) ? undefined : 'Enter a valid email',
+    email:
+      values.email.length <= LIMIT.EMAIL && EMAIL.test(values.email)
+        ? undefined
+        : 'Enter a valid email',
     phone: PHONE.test(values.phone.trim())
       ? undefined
       : 'Enter 7 to 15 digits, with an optional + at the start',

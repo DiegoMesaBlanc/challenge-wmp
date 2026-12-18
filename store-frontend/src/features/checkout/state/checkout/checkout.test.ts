@@ -1,11 +1,9 @@
-import { configureStore } from '@reduxjs/toolkit';
+import { configureStore, type Middleware } from '@reduxjs/toolkit';
 import { describe, expect, jest, test } from '@jest/globals';
 
 import { ApiError } from '../../../../shared/api/api-error/api-error';
-import {
-  CHECKOUT_ERROR,
-  CHECKOUT_SETTINGS,
-} from '../../constants/checkout-settings/checkout-settings';
+import { CHECKOUT_ERROR } from '../../constants/checkout-error/checkout-error';
+import { CHECKOUT_SETTINGS } from '../../constants/checkout-settings/checkout-settings';
 import type { CheckoutApi } from '../../services/checkout-api/checkout-api.types';
 import type { GatewayApi } from '../../services/gateway-api/gateway-api.types';
 import type { CheckoutConfig } from '../../types/checkout-config.types';
@@ -50,7 +48,7 @@ const request: PaymentRequest = {
   },
   card: {
     number: '4242424242424242',
-    cvc: '123',
+    cvc: '987',
     expMonth: '08',
     expYear: '30',
     holder: 'Ana Perez',
@@ -108,12 +106,20 @@ const setup = (overrides: Partial<CheckoutApi> = {}) => {
     },
     wait: jest.fn(async () => undefined),
   };
+  // Writes down every action that reaches the reducers.
+  const seen: unknown[] = [];
+  const recordActions: Middleware = () => (next) => (action) => {
+    seen.push(action);
+    return next(action);
+  };
   const store = configureStore({
     reducer: { checkout: checkoutReducer },
     middleware: (getDefaultMiddleware) =>
-      getDefaultMiddleware({ thunk: { extraArgument: services } }),
+      getDefaultMiddleware({ thunk: { extraArgument: services } }).concat(
+        recordActions,
+      ),
   });
-  return { store, services, checkoutApi, gateway };
+  return { store, services, checkoutApi, gateway, seen };
 };
 
 describe('checkout configuration', () => {
@@ -178,7 +184,40 @@ describe('paying', () => {
 
     const kept = JSON.stringify(store.getState());
     expect(kept).not.toContain(request.card.number);
-    expect(kept).not.toContain('"cvc"');
+    expect(kept).not.toContain(request.card.cvc);
+  });
+
+  test('never puts the card in an action, whether the payment goes through or fails', async () => {
+    const approved = setup();
+    const refused = setup();
+    refused.gateway.tokenizeCard.mockRejectedValueOnce(
+      new ApiError('GATEWAY_REJECTED', 422),
+    );
+
+    await approved.store.dispatch(submitPayment(request));
+    await refused.store.dispatch(submitPayment(request));
+
+    for (const { seen } of [approved, refused]) {
+      // The spy saw the whole payment, so the check below means something.
+      expect(seen).toContainEqual(
+        expect.objectContaining({ type: 'checkout/orderCreated' }),
+      );
+      const written = JSON.stringify(seen);
+      expect(written).not.toContain(request.card.number);
+      expect(written).not.toContain(request.card.cvc);
+    }
+  });
+
+  test('opens one order when the pay button is pressed twice in a row', async () => {
+    const { store, checkoutApi } = setup();
+
+    await Promise.all([
+      store.dispatch(submitPayment(request)),
+      store.dispatch(submitPayment(request)),
+    ]);
+
+    expect(checkoutApi.createTransaction).toHaveBeenCalledTimes(1);
+    expect(checkoutApi.pay).toHaveBeenCalledTimes(1);
   });
 
   test('keeps a declined payment as a finished purchase with its reason', async () => {
@@ -293,6 +332,35 @@ describe('paying', () => {
     expect(selectCheckoutErrorCode(store.getState())).toBeUndefined();
     expect(selectCheckoutStatus(store.getState())).toBe('succeeded');
   });
+
+  test.each([
+    [
+      'the address',
+      { delivery: { ...request.order.delivery, address: 'Otra 5' } },
+    ],
+    ['the product', { productId: 'wireless-headphones' }],
+  ])(
+    'leaves the unpaid order behind and opens a new one when %s changes',
+    async (_, change) => {
+      const { store, checkoutApi, gateway } = setup();
+      gateway.tokenizeCard.mockRejectedValueOnce(
+        new ApiError('GATEWAY_REJECTED', 422),
+      );
+      await store.dispatch(submitPayment(request));
+
+      await store.dispatch(
+        submitPayment({ ...request, order: { ...request.order, ...change } }),
+      );
+
+      expect(checkoutApi.createTransaction).toHaveBeenCalledTimes(2);
+      expect(checkoutApi.createTransaction).toHaveBeenLastCalledWith({
+        ...request.order,
+        ...change,
+        transactionId: 'tx-2',
+      });
+      expect(checkoutApi.pay).toHaveBeenCalledTimes(1);
+    },
+  );
 
   test('keeps the code the backend gives when it refuses the payment', async () => {
     const { store } = setup({

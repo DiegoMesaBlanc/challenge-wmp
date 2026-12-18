@@ -79,6 +79,24 @@ describe('validateCheckoutForm', () => {
   });
 
   test.each([
+    'a@b.c',
+    'ñandú@example.com',
+    'a@b..com',
+    'ana@@example.com',
+    ` ${'a'.repeat(10)}@example.com`,
+    `${'a'.repeat(250)}@example.com`,
+  ])('rejects the email %p the backend would refuse', (email) => {
+    expect(check({ email }).email).toBe('Enter a valid email');
+  });
+
+  test.each(['ana.perez+shop@example.co', "o'neil@mail.example.com"])(
+    'accepts the email %p',
+    (email) => {
+      expect(check({ email }).email).toBeUndefined();
+    },
+  );
+
+  test.each([
     ['email', 'ana@', 'Enter a valid email'],
     ['email', 'ana example@x.co', 'Enter a valid email'],
     ['phone', '123', 'Enter 7 to 15 digits, with an optional + at the start'],

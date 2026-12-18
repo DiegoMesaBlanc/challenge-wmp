@@ -1,5 +1,5 @@
-// Everything is text because it is what the customer typed; the card fields
-// live only in the form and are never stored.
+// What the customer typed, as text, except the installments, which are picked
+// from a list. The card fields live only in the form and are never stored.
 export interface CheckoutFormValues {
   readonly cardNumber: string;
   // MM/YY

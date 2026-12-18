@@ -6,6 +6,7 @@ import {
   checkoutReset,
   checkoutRestored,
   fetchCheckoutConfig,
+  orderCreated,
   paymentFailed,
   paymentFinished,
   paymentStarted,
@@ -22,6 +23,7 @@ const initialState: CheckoutState = {
   errorCode: undefined,
   transactionId: undefined,
   transaction: undefined,
+  orderKey: undefined,
 };
 
 export const checkoutReducer = createReducer(initialState, (builder) => {
@@ -59,6 +61,12 @@ export const checkoutReducer = createReducer(initialState, (builder) => {
       ...state,
       transactionId: action.payload.id,
       transaction: action.payload,
+    }))
+    .addCase(orderCreated, (state, action) => ({
+      ...state,
+      transactionId: action.payload.transaction.id,
+      transaction: action.payload.transaction,
+      orderKey: action.payload.key,
     }))
     .addCase(pollTransaction.pending, (state) => ({
       ...state,

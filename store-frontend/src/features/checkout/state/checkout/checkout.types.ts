@@ -15,6 +15,8 @@ export interface CheckoutState {
   readonly errorCode: string | undefined;
   readonly transactionId: string | undefined;
   readonly transaction: Transaction | undefined;
+  // Which order the transaction was created for; not kept after a refresh.
+  readonly orderKey: string | undefined;
 }
 
 // The part of the whole state this unit reads, whatever else the store holds.

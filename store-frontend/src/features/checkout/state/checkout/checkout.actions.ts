@@ -2,19 +2,22 @@ import { createAction, createAsyncThunk } from '@reduxjs/toolkit';
 
 import { readErrorCode } from '../../../../shared/api/api-error/read-error-code';
 import { LOAD_STATUS } from '../../../../shared/constants/load-status/load-status';
-import {
-  CHECKOUT_ERROR,
-  CHECKOUT_SETTINGS,
-} from '../../constants/checkout-settings/checkout-settings';
+import { CHECKOUT_ERROR } from '../../constants/checkout-error/checkout-error';
+import { CHECKOUT_SETTINGS } from '../../constants/checkout-settings/checkout-settings';
 import { TRANSACTION_STATUS } from '../../constants/transaction-status/transaction-status';
 import type { CheckoutConfig } from '../../types/checkout-config.types';
 import type { PaymentRequest } from '../../types/payment-request.types';
 import type { Transaction } from '../../types/transaction.types';
 import type { CheckoutThunk, CheckoutThunkConfig } from './checkout.types';
+import { orderKeyOf } from './order-key';
 
 export const paymentStarted = createAction('checkout/paymentStarted');
 export const paymentFinished = createAction('checkout/paymentFinished');
 export const paymentFailed = createAction<string>('checkout/paymentFailed');
+export const orderCreated = createAction<{
+  readonly transaction: Transaction;
+  readonly key: string;
+}>('checkout/orderCreated');
 export const transactionUpdated = createAction<Transaction>(
   'checkout/transactionUpdated',
 );
@@ -83,6 +86,9 @@ export const pollTransaction = createAsyncThunk<
 export const submitPayment =
   ({ order, card, installments }: PaymentRequest): CheckoutThunk =>
   async (dispatch, getState, extra) => {
+    // A second click while the first payment runs would open a second order.
+    if (getState().checkout.status === LOAD_STATUS.LOADING) return;
+
     dispatch(paymentStarted());
     try {
       const existing = getState().checkout.transaction;
@@ -94,16 +100,19 @@ export const submitPayment =
 
       const config =
         getState().checkout.config ?? (await extra.checkoutApi.getConfig());
-      // A transaction that was created but not paid is reused, so a retry
-      // after a card error does not leave a trail of orders.
+      // A transaction that was created but not paid is reused for the same
+      // order, so a retry after a card error does not leave a trail of orders.
+      // If the customer changed anything, the old order is left behind.
+      const key = orderKeyOf(order);
       const created =
-        existing?.status === TRANSACTION_STATUS.PENDING
+        existing?.status === TRANSACTION_STATUS.PENDING &&
+        getState().checkout.orderKey === key
           ? existing
           : await extra.checkoutApi.createTransaction({
               ...order,
               transactionId: extra.newId(),
             });
-      dispatch(transactionUpdated(created));
+      dispatch(orderCreated({ transaction: created, key }));
 
       const gateway = extra.createGatewayApi(config);
       const acceptance = await gateway.getAcceptance();
