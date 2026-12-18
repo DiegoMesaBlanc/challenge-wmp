@@ -9,18 +9,25 @@
  *   min-width: 960px   desktop
  */
 :root {
-  /* Color */
-  --color-background: #f4f5f7;
+  /* Color. Graphite text on an aluminium page, one teal accent. The three
+     lamp colors only ever mark a state (stock, test mode, a payment). */
+  --color-background: #eef0f2;
   --color-surface: #ffffff;
-  --color-text: #1d2433;
-  --color-text-muted: #5b6475;
-  --color-border: #dde1e8;
-  --color-primary: #4b3fe0;
-  --color-primary-hover: #3d32c2;
+  --color-surface-sunken: #f5f6f8;
+  --color-text: #15191f;
+  --color-text-muted: #596270;
+  --color-border: #d5d9de;
+  --color-border-strong: #b9bfc7;
+  --color-primary: #0b6b83;
+  --color-primary-hover: #095a6e;
   --color-primary-contrast: #ffffff;
-  --color-success: #0f8a4f;
-  --color-danger: #c62f3b;
-  --color-overlay: rgba(20, 24, 36, 0.55);
+  --color-success: #14713f;
+  --color-danger: #b3322a;
+  --color-lamp-ok: #1e9e5a;
+  --color-lamp-low: #d98a00;
+  --color-lamp-out: #c2392f;
+  --color-focus: #0b6b83;
+  --color-overlay: rgba(21, 25, 31, 0.5);
 
   /* Space (4 px scale) */
   --space-1: 0.25rem;
@@ -31,25 +38,37 @@
   --space-6: 2rem;
   --space-7: 3rem;
 
-  /* Shape */
-  --radius-sm: 0.375rem;
+  /* Shape. A radius inside a padded box is the outer radius minus the
+     padding: a 16 px card with an 8 px inset holds an 8 px stage. */
+  --radius-sm: 0.5rem;
   --radius-md: 0.75rem;
-  --radius-lg: 1.25rem;
-  --shadow-card:
-    0 1px 2px rgba(20, 24, 36, 0.08), 0 4px 12px rgba(20, 24, 36, 0.06);
-  --shadow-modal: 0 12px 40px rgba(20, 24, 36, 0.25);
+  --radius-lg: 1rem;
+  --shadow-card: 0 1px 2px rgba(21, 25, 31, 0.06);
+  --shadow-raised: 0 2px 8px rgba(21, 25, 31, 0.08);
+  --shadow-modal: 0 16px 48px rgba(21, 25, 31, 0.22);
 
   /* Type */
   --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-size-xs: 0.75rem;
   --font-size-sm: 0.875rem;
   --font-size-md: 1rem;
   --font-size-lg: 1.25rem;
   --font-size-xl: 1.75rem;
+  --font-size-2xl: 2.25rem;
   --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
   --font-weight-bold: 700;
   --line-height: 1.5;
+  --line-height-tight: 1.2;
 
   /* Layout */
-  --content-max-width: 60rem;
+  --content-max-width: 72rem;
   --control-height: 3rem;
+  --header-height: 3.5rem;
+
+  /* Motion. Only the answer to a tap uses it. */
+  --duration-quick: 140ms;
+  --duration-sheet: 260ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
