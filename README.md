@@ -42,4 +42,11 @@ The backend needs a DynamoDB table set to talk to (DynamoDB Local or AWS) and th
 
 ## Deployment
 
-The backend is deployed with AWS SAM and the frontend is built to static files; the steps are in the backend README ("Deploy") and in section 1 of the frontend README. No deployed address is listed here until it has been deployed and checked.
+| Part     | Address                                                              | Where it runs                           |
+| -------- | -------------------------------------------------------------------- | --------------------------------------- |
+| Frontend | https://store-frontend-test.pages.dev                                | Cloudflare Pages, free plan, over HTTPS |
+| API      | https://xkqsqxmt2kzcjuvwanwhzqq4wy0cbyrf.lambda-url.us-east-2.on.aws | AWS Lambda function URL, `us-east-2`    |
+
+Both were checked on 2026-12-18 from the published page: the catalog loads, the API gives its permission header to the published page and to `http://localhost:5173` and gave none to an origin that is not in its `AllowedOrigins` setting, and one purchase with a sandbox test card was paid, took one unit from the stock and was still shown after a page refresh. The payment gateway is in sandbox mode, so no real money moves.
+
+The backend is deployed with AWS SAM, as the backend README explains ("Deploy (AWS SAM)"). The frontend is built to static files and published as section 7 of the frontend README explains.

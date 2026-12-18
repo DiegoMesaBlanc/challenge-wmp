@@ -203,7 +203,7 @@ What the trail does not show:
 - A write the ledger reports as failed leaves no entry, even if it landed (a timeout, for example). A later reconciliation then finds the status already final and writes nothing, so an approval can be missing from the trail. The transaction record (`status`, `updatedAt`) stays the authority; an absent entry does not mean that nothing happened.
 - Attaching the gateway id to a processing transaction is not logged: it changes no status and repeats on every poll.
 - Refusals are not counted. The rate counter is per function instance, and a caller evicted from it when it tracks too many callers can be reported again.
-- The lines were checked on a local standard output (`test/security.e2e-spec.ts` for `rate_limited`; the other lines only through unit tests that read what the logger receives). How Lambda and CloudWatch render them has not been checked.
+- Two lines have been read in a real output: `rate_limited` on a local standard output (`test/security.e2e-spec.ts`), and the `transition` line of a create in the CloudWatch log group of the deployed function, where it shows as one JSON object. The other lines (`payment_mismatch`, the later transitions, `audit_failed`) are covered by unit tests that read what the logger receives.
 
 ## Tests and coverage
 
