@@ -2,7 +2,7 @@
 
 Backend for a small checkout app: one product purchase paid by card.
 
-**Status: in progress.** The API serves the health check, the catalog, the stock, the checkout settings and the lookup of transactions, customers and deliveries. Buying and paying are served too. Security headers, CORS and a rate limit protect the public URL. The API is deployed on AWS (stack `store-backend-test`, region `us-east-2`) and was checked with an approved and a declined sandbox purchase. Its address is the `ApiUrl` output of that stack, which changes if the function is ever replaced, so read it with the command in the deploy section.
+**Status: deployed to the test stack.** The API serves the health check, the catalog, the stock, the checkout settings and the lookup of transactions, customers and deliveries. Buying and paying are served too. Security headers, CORS and a rate limit protect the public URL. The API is deployed on AWS (stack `store-backend-test`, region `us-east-2`) and was checked with an approved and a declined sandbox purchase. Its address is the `ApiUrl` output of that stack, which changes if the function is ever replaced, so read it with the command in the deploy section.
 
 ## 1. Requirements and commands
 
@@ -20,7 +20,7 @@ yarn seed
 
 `yarn seed` adds the test products that are missing to the products table named in `.env` and leaves the existing ones as they are, so it can run again at any time. It prints how many it added and how many it kept, and exits with status 1 if the database refuses one. Check the table and region in `.env` before pointing it at AWS.
 
-The settings are listed in `.env.example`. To run locally, copy it to `.env`, fill it in and point `DYNAMODB_ENDPOINT` at DynamoDB Local; the start commands load that file. Create the tables named there first, and set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` to any value. In AWS the three payment secrets are read from Parameter Store.
+The settings are listed in `.env.example`. To run locally, copy it to `.env`, fill it in and point `DYNAMODB_ENDPOINT` at DynamoDB Local; the start commands load that file. Create the tables named there first, and set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` to any value. In AWS the two payment secrets are read from Parameter Store.
 
 The integration tests need [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.html). They refuse any endpoint that is not on this machine.
 
@@ -42,7 +42,7 @@ Hexagonal (ports and adapters), in these layers:
 - outbound adapters: persistence and payment
 - infrastructure: configuration
 
-The application module is the composition root.
+The application module is the composition root of the API, and `src/seed.ts` is the one of the seed script.
 
 ```
 HTTP request
@@ -74,7 +74,7 @@ The browser never says whether a payment worked. When a transaction is read whil
 
 Browsers may call the API only from the origins listed in `ALLOWED_ORIGINS`; an empty list allows none. Responses carry the standard security headers. Each caller address gets 60 requests a minute per route, and 10 a minute to create an order or send a payment; beyond that the answer is 429 `RATE_LIMITED` with a `Retry-After` header. The count lives in memory, so every function instance counts on its own: it slows abuse down but is not a hard cap across instances. The address is counted as it arrives, so a caller that owns a whole IPv6 range can spread its requests across many addresses.
 
-An error answers `{ "error": { "code" } }`: a domain error below (404, 409, 401 or 503), `VALIDATION_FAILED` (400, 413 or 415), `RATE_LIMITED` (429), `ROUTE_NOT_FOUND` (404) or `INTERNAL_ERROR` (500).
+An error answers `{ "error": { "code" } }`: a domain error below (404, 409 or 503), `VALIDATION_FAILED` (400, 413 or 415), `RATE_LIMITED` (429), `ROUTE_NOT_FOUND` (404) or `INTERNAL_ERROR` (500).
 
 ## 4. Payment flow
 
@@ -99,7 +99,7 @@ Card data is not part of this model. Personal data expires through the `expiresA
 
 ## Local database and AWS
 
-The use cases depend on repository ports (`src/domain/ports`), and the DynamoDB adapters in `src/adapters/outbound/persistence` implement them. Only the application module binds one to the other, so the same code runs against a local database and against AWS, and the switch is a change of environment, not of code:
+The use cases depend on repository ports (`src/domain/ports`), and the DynamoDB adapters in `src/adapters/outbound/persistence` implement them. The application module binds them for the API, and `src/seed.ts` binds the product catalog for the seed script, so the same code runs against a local database and against AWS, and the switch is a change of environment, not of code:
 
 | Setting                                          | Local                           | AWS                                                                                  |
 | ------------------------------------------------ | ------------------------------- | ------------------------------------------------------------------------------------ |
@@ -108,7 +108,7 @@ The use cases depend on repository ports (`src/domain/ports`), and the DynamoDB 
 | `PRODUCTS_TABLE` and the other three table names | the local table names           | the table names of the stack                                                         |
 | The two gateway secrets                          | `PAYMENT_*` variables in `.env` | parameters under `PAYMENT_SECRETS_PATH`                                              |
 
-`DYNAMODB_ENDPOINT` accepts only a local address, so a local run cannot be pointed at another host by mistake. A change of database technology would be a new adapter for the same ports, bound in `src/app.module.ts`; the use cases and controllers would not change.
+`DYNAMODB_ENDPOINT` accepts only a local address, so a local run cannot be pointed at another host by mistake. A change of database technology would be a new adapter for the same ports, bound in `src/app.module.ts` (and in `src/seed.ts` for products); the use cases and controllers would not change.
 
 To keep local data between runs, start [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.html) with a data folder and the shared database option, for example `java -Djava.library.path=./DynamoDBLocal_lib -jar DynamoDBLocal.jar -sharedDb -dbPath ./data -port 8000`. Create the four tables once, with the partition key `id` of type string, then run `yarn seed`:
 
@@ -187,44 +187,50 @@ Confirm at the gateway that no transaction exists for the reference before relea
 
 ## Tests and coverage
 
-Jest 30 runs the unit tests, which sit beside the code they test, and the end-to-end tests in `test/`, which start the real application module against a stub of the database.
+Jest 30 runs two kinds of test. The unit tests sit beside the code they test. The end-to-end tests in `test/` start the real application module against a stub of the database, and they are the ones that exercise the controllers, the Lambda handler, `main.ts` and the seed script.
 
 ```
 yarn test        # all tests
-yarn test:cov    # with the coverage report; the HTML report is written to coverage/
+yarn test:unit   # the unit tests only, without the end-to-end ones
+yarn test:cov    # all tests with the coverage report; the HTML report is written to coverage/
 ```
 
-Result of `yarn test:cov` on 2026-12-17: 39 suites and 351 tests passed.
+The coverage run fails when statements, branches, functions or lines fall below 80 % (`coverageThreshold` in `jest.config.js`). The doubles in `src/testing` are not counted.
 
-| Statements | Branches | Functions | Lines   |
-| ---------- | -------- | --------- | ------- |
-| 99.38 %    | 95.1 %   | 98.52 %   | 99.86 % |
+Result on 2026-12-18:
 
-The integration tests in `test/integration` check the atomic stock and status writes against DynamoDB Local (`yarn test:integration`, see section 1). They are not part of these figures.
+| Run                                      | Suites | Tests | Statements | Branches | Functions | Lines   |
+| ---------------------------------------- | ------ | ----- | ---------- | -------- | --------- | ------- |
+| `yarn test:cov` (all tests)              | 46     | 404   | 99.24 %    | 95.38 %  | 98.15 %   | 99.83 % |
+| `yarn test:unit --coverage` (unit tests) | 39     | 365   | 89.3 %     | 94.23 %  | 81.56 %   | 89.09 % |
+
+Both runs meet the 80 % threshold. The unit tests alone leave out what only the end-to-end tests run: the application module (`app.module.ts`), `lambda.ts`, `main.ts`, `seed.ts` and most controllers.
+
+The integration tests in `test/integration` check the atomic stock and status writes against DynamoDB Local (`yarn test:integration`, see section 1). They are not part of these figures, and nothing runs them automatically: the repository has no CI configuration, so they are run by hand.
 
 ## 6. Design patterns
 
-| Pattern             | Problem it solves                                                                                 | Where                                                                                                                                                        |
-| ------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Ports and adapters  | Keeps business rules apart from AWS and the gateway                                               | src/application/use-cases/create-transaction.types.ts:25, src/application/use-cases/list-products.ts:7                                                       |
-| Repository          | Data access behind one port per entity                                                            | src/application/use-cases/list-products.ts:7, src/application/use-cases/get-product.ts:9                                                                     |
-| Unit of Work        | Stock, status and delivery change in one atomic write (`CheckoutLedger` port)                     | src/application/services/claim-submission.types.ts:9, src/application/services/release-reservation.types.ts:6                                                |
-| Idempotent Receiver | A repeated request does not create or charge twice                                                | src/application/use-cases/create-transaction.ts:84, src/application/use-cases/create-transaction.ts:117                                                      |
-| Result              | Errors as values, chained steps                                                                   | src/application/use-cases/reconcile-transaction.ts:28, src/application/use-cases/create-transaction.ts:43                                                    |
-| Adapter             | DynamoDB and gateway calls satisfy the domain ports                                               | src/adapters/outbound/persistence/checkout-ledger.ts:21, src/adapters/outbound/payment/payment-gateway.ts:61                                                 |
-| Timeout             | Deadlines: 4 s for database and parameter calls, at most 8 s to send a charge, 5 s to look one up | src/adapters/outbound/persistence/record-repository.ts:12, src/adapters/outbound/payment/bounded-request.ts:19, src/infrastructure/config/load-secrets.ts:35 |
+| Pattern             | Problem it solves                                                                                                                                                                                             | Where                                                                                                                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Ports and adapters  | Keeps business rules apart from AWS and the gateway                                                                                                                                                           | src/application/use-cases/create-transaction.types.ts:25, src/application/use-cases/list-products.ts:7                                                                                                 |
+| Repository          | Data access behind one port per entity                                                                                                                                                                        | src/application/use-cases/list-products.ts:7, src/application/use-cases/get-product.ts:9                                                                                                               |
+| Unit of Work        | Stock, status and delivery change in one atomic write (`CheckoutLedger` port)                                                                                                                                 | src/application/services/claim-submission.types.ts:9, src/application/services/release-reservation.types.ts:6                                                                                          |
+| Idempotent Receiver | A repeated request does not create or charge twice                                                                                                                                                            | src/application/use-cases/create-transaction.ts:84, src/application/use-cases/create-transaction.ts:117                                                                                                |
+| Result              | Errors as values, chained steps                                                                                                                                                                               | src/application/use-cases/reconcile-transaction.ts:29, src/application/use-cases/create-transaction.ts:43                                                                                              |
+| Adapter             | DynamoDB and gateway calls satisfy the domain ports                                                                                                                                                           | src/adapters/outbound/persistence/checkout-ledger.ts:21, src/adapters/outbound/payment/payment-gateway.ts:61                                                                                           |
+| Timeout             | Deadlines: 4 s for database and parameter calls, at most 8 s to send a charge, 5 s to look one up; every time limit on the outbound calls of a request is a named value in `src/domain/rules/time-budgets.ts` | src/adapters/outbound/persistence/record-repository.ts:12, src/adapters/outbound/payment/bounded-request.ts:19, src/infrastructure/config/load-secrets.ts:32, src/adapters/outbound/with-deadline.ts:3 |
 
 Planned and not built yet: a shared rate limit across function instances.
 
 ## 7. SOLID
 
-| Principle | Status  | How                                                                                                                                                         |
-| --------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| SRP       | APPLIES | Each use case does one operation; src/application/use-cases/reconcile-transaction.ts:64 only settles a processing transaction.                              |
-| OCP       | APPLIES | Another gateway or store is a new implementation of a port, with no change to use cases.                                                                    |
-| LSP       | APPLIES | The in-memory doubles satisfy the same ports; test/integration/checkout-ledger.spec.ts:101 describes the ledger contract.                                   |
-| ISP       | APPLIES | The stock ledger is separate from the read repositories.                                                                                                    |
-| DIP       | APPLIES | Use cases depend on ports and import no adapter. The composition root is src/app.module.ts:86; it binds the use cases to the database and gateway adapters. |
+| Principle | Status  | How                                                                                                                                                                                                        |
+| --------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SRP       | APPLIES | Each use case does one operation (reconcile settles one processing transaction, and releases it when nobody submitted it); that operation starts at src/application/use-cases/reconcile-transaction.ts:65. |
+| OCP       | APPLIES | Another gateway or store is a new implementation of a port, with no change to use cases.                                                                                                                   |
+| LSP       | APPLIES | The in-memory doubles satisfy the same ports; test/integration/checkout-ledger.spec.ts:101 describes the ledger contract.                                                                                  |
+| ISP       | APPLIES | The stock ledger is separate from the read repositories.                                                                                                                                                   |
+| DIP       | APPLIES | Use cases depend on ports and import no adapter. The composition root is src/app.module.ts:80; it binds the use cases to the database and gateway adapters.                                                |
 
 Adapters and loaders with more than one step:
 
