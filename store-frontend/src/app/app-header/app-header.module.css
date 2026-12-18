@@ -1,0 +1,51 @@
+.header {
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  max-width: var(--content-max-width);
+  height: var(--header-height);
+  margin: 0 auto;
+  padding: 0 var(--space-4);
+}
+
+.brand {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}
+
+.mode {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+/* The lamp of a device that is switched on: the signature of the store. */
+.lamp {
+  width: var(--lamp-size);
+  height: var(--lamp-size);
+  background: var(--color-lamp-low);
+  border-radius: 50%;
+  box-shadow: var(--lamp-halo-low);
+}
+
+@media (min-width: 600px) {
+  .bar {
+    padding: 0 var(--space-5);
+  }
+}
+
+@media (min-width: 960px) {
+  .bar {
+    padding: 0 var(--space-6);
+  }
+}

@@ -1,0 +1,78 @@
+/*
+ * Design tokens. A component never writes a literal color, space or radius:
+ * it reads one of these. They are plain custom properties, so every CSS Module
+ * can use them with var().
+ *
+ * Breakpoints (custom properties cannot be used inside a media query, so the
+ * values are written in each query, mobile first):
+ *   min-width: 600px   tablet
+ *   min-width: 960px   desktop
+ */
+:root {
+  /* Color. Graphite text on an aluminium page, one teal accent. The three
+     lamp colors only ever mark a state (stock, test mode, a payment). */
+  --color-background: #eef0f2;
+  --color-surface: #ffffff;
+  --color-surface-sunken: #f5f6f8;
+  --color-text: #15191f;
+  --color-text-muted: #596270;
+  --color-border: #d5d9de;
+  --color-border-strong: #b9bfc7;
+  --color-primary: #0b6b83;
+  --color-primary-hover: #095a6e;
+  --color-primary-contrast: #ffffff;
+  --color-success: #14713f;
+  --color-danger: #b3322a;
+  --color-lamp-ok: #1e9e5a;
+  --color-lamp-low: #d98a00;
+  --color-lamp-out: #c2392f;
+  --color-focus: #0b6b83;
+  --lamp-size: 0.5rem;
+  --lamp-halo-ok: 0 0 0 3px
+    color-mix(in srgb, var(--color-lamp-ok) 22%, transparent);
+  --lamp-halo-low: 0 0 0 3px
+    color-mix(in srgb, var(--color-lamp-low) 22%, transparent);
+  --lamp-halo-out: 0 0 0 3px
+    color-mix(in srgb, var(--color-lamp-out) 22%, transparent);
+  --color-overlay: rgba(21, 25, 31, 0.5);
+
+  /* Space (4 px scale) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  /* Shape. A radius inside a padded box is the outer radius minus the
+     padding: a 16 px card with an 8 px inset holds an 8 px stage. */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --shadow-card: 0 1px 2px rgba(21, 25, 31, 0.06);
+  --shadow-modal: 0 16px 48px rgba(21, 25, 31, 0.22);
+
+  /* Type */
+  --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-size-sm: 0.875rem;
+  --font-size-md: 1rem;
+  --font-size-lg: 1.25rem;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --line-height: 1.5;
+  --line-height-tight: 1.2;
+
+  /* Layout */
+  --content-max-width: 72rem;
+  --control-height: 3rem;
+  --header-height: 3.5rem;
+
+  /* Motion. Only the answer to a tap uses it. */
+  --duration-quick: 140ms;
+  --duration-sheet: 260ms;
+  --duration-draw: 420ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
