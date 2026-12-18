@@ -12,9 +12,9 @@ import {
 import type { Product } from '../../types/product.types';
 import type { CatalogApi } from './catalog-api.types';
 
-// The images are served by this same site, so the path must stay on it: a
-// path that starts with two slashes would point to another host.
-const IMAGE_PATH = /^\/(?!\/)[\w\-./]*$/;
+// The images are served by this same site from /images, so the path must stay
+// there: another host (two slashes) or a way out of the folder (..) is refused.
+const IMAGE_PATH = /^\/images\/(?!.*\.\.)[\w./-]+$/;
 
 const readImagePath = (record: Record<string, unknown>): string => {
   const path = readString(record, 'imageUrl');

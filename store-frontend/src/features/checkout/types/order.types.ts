@@ -1,10 +1,10 @@
-export interface Customer {
+interface Customer {
   readonly fullName: string;
   readonly email: string;
   readonly phone: string;
 }
 
-export interface Delivery {
+interface Delivery {
   readonly address: string;
   readonly city: string;
   readonly region: string;

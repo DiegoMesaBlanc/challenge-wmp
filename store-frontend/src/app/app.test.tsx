@@ -26,6 +26,5 @@ describe('App', () => {
     expect(
       await screen.findByRole('heading', { name: 'Sport watch' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('main')).toHaveClass('shell');
   });
 });

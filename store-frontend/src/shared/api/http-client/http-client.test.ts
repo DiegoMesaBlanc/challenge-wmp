@@ -9,19 +9,16 @@ import {
 
 import { ApiError } from '../api-error/api-error';
 import { createHttpClient } from './http-client';
-import type { FetchLike, FetchResponse } from './http-client.types';
-
-const answer = (status: number, body: unknown): FetchResponse => ({
-  ok: status >= 200 && status < 300,
-  status,
-  json: async () => body,
-});
+import { fetchAnswer } from '../../../../testing/fetch-answer';
+import type { FetchLike } from './http-client.types';
 
 const BASE = 'https://api.example.com';
 
 describe('createHttpClient', () => {
   test('sends a get request to the encoded path and returns the body', async () => {
-    const fetchFn = jest.fn<FetchLike>(async () => answer(200, [{ id: 'a' }]));
+    const fetchFn = jest.fn<FetchLike>(async () =>
+      fetchAnswer(200, [{ id: 'a' }]),
+    );
     const client = createHttpClient({
       baseUrl: BASE,
       timeoutMs: 1000,
@@ -43,7 +40,9 @@ describe('createHttpClient', () => {
   });
 
   test('sends a post request with a json body and the extra headers', async () => {
-    const fetchFn = jest.fn<FetchLike>(async () => answer(201, { id: 't1' }));
+    const fetchFn = jest.fn<FetchLike>(async () =>
+      fetchAnswer(201, { id: 't1' }),
+    );
     const client = createHttpClient({
       baseUrl: BASE,
       timeoutMs: 1000,
@@ -64,7 +63,7 @@ describe('createHttpClient', () => {
 
   test('turns the code of a backend error into an ApiError with its status', async () => {
     const fetchFn: FetchLike = async () =>
-      answer(409, { error: { code: 'OUT_OF_STOCK' } });
+      fetchAnswer(409, { error: { code: 'OUT_OF_STOCK' } });
     const client = createHttpClient({
       baseUrl: BASE,
       timeoutMs: 1000,
@@ -88,15 +87,15 @@ describe('createHttpClient', () => {
         },
       }),
     ],
-    ['an error body with no code', async () => answer(500, { error: {} })],
+    ['an error body with no code', async () => fetchAnswer(500, { error: {} })],
     [
       'an error body that is not an object',
-      async () => answer(502, 'bad gateway'),
+      async () => fetchAnswer(502, 'bad gateway'),
     ],
-    ['an error body that is null', async () => answer(500, null)],
+    ['an error body that is null', async () => fetchAnswer(500, null)],
     [
       'an error whose code is not text',
-      async () => answer(500, { error: { code: 7 } }),
+      async () => fetchAnswer(500, { error: { code: 7 } }),
     ],
   ])('uses the unknown code for %s', async (_, respond) => {
     const client = createHttpClient({
@@ -112,7 +111,7 @@ describe('createHttpClient', () => {
 
   test('reads the error code with the reader the caller supplies', async () => {
     const fetchFn: FetchLike = async () =>
-      answer(422, { error: { type: 'INPUT_VALIDATION_ERROR' } });
+      fetchAnswer(422, { error: { type: 'INPUT_VALIDATION_ERROR' } });
     const client = createHttpClient({
       baseUrl: BASE,
       timeoutMs: 1000,

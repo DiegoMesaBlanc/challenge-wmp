@@ -1,10 +1,8 @@
 import { describe, expect, jest, test } from '@jest/globals';
 
 import { createHttpClient } from '../../../../shared/api/http-client/http-client';
-import type {
-  FetchLike,
-  FetchResponse,
-} from '../../../../shared/api/http-client/http-client.types';
+import { fetchAnswer } from '../../../../../testing/fetch-answer';
+import type { FetchLike } from '../../../../shared/api/http-client/http-client.types';
 import { createGatewayApi } from './gateway-api';
 import { readGatewayClientOptions } from './gateway-client-options';
 
@@ -20,12 +18,6 @@ const gatewayWith = (fetchFn: FetchLike) =>
     }),
     publicKey: KEY,
   });
-
-const answer = (status: number, body: unknown): FetchResponse => ({
-  ok: status >= 200 && status < 300,
-  status,
-  json: async () => body,
-});
 
 const merchant = {
   data: {
@@ -44,7 +36,7 @@ const card = {
 
 describe('createGatewayApi', () => {
   test('reads both acceptance tokens of the merchant with the public key', async () => {
-    const fetchFn = jest.fn<FetchLike>(async () => answer(200, merchant));
+    const fetchFn = jest.fn<FetchLike>(async () => fetchAnswer(200, merchant));
 
     const acceptance = await gatewayWith(fetchFn).getAcceptance();
 
@@ -59,7 +51,7 @@ describe('createGatewayApi', () => {
 
   test('turns the card into a token and sends the fields the gateway names', async () => {
     const fetchFn = jest.fn<FetchLike>(async () =>
-      answer(201, { data: { id: 'tok_1' } }),
+      fetchAnswer(201, { data: { id: 'tok_1' } }),
     );
 
     const token = await gatewayWith(fetchFn).tokenizeCard(card);
@@ -78,7 +70,7 @@ describe('createGatewayApi', () => {
 
   test('reports a rejection of the gateway under its own code', async () => {
     const fetchFn: FetchLike = async () =>
-      answer(422, { error: { type: 'INPUT_VALIDATION_ERROR' } });
+      fetchAnswer(422, { error: { type: 'INPUT_VALIDATION_ERROR' } });
 
     await expect(gatewayWith(fetchFn).tokenizeCard(card)).rejects.toMatchObject(
       { code: 'GATEWAY_REJECTED', status: 422 },
@@ -89,7 +81,7 @@ describe('createGatewayApi', () => {
     ['a merchant answer with no acceptance', { data: {} }],
     ['a merchant answer that is not an object', null],
   ])('rejects %s', async (_, body) => {
-    const fetchFn: FetchLike = async () => answer(200, body);
+    const fetchFn: FetchLike = async () => fetchAnswer(200, body);
 
     await expect(gatewayWith(fetchFn).getAcceptance()).rejects.toMatchObject({
       code: 'INVALID_RESPONSE',
@@ -97,7 +89,7 @@ describe('createGatewayApi', () => {
   });
 
   test('rejects a card answer with no token id', async () => {
-    const fetchFn: FetchLike = async () => answer(201, { data: {} });
+    const fetchFn: FetchLike = async () => fetchAnswer(201, { data: {} });
 
     await expect(gatewayWith(fetchFn).tokenizeCard(card)).rejects.toMatchObject(
       { code: 'INVALID_RESPONSE' },

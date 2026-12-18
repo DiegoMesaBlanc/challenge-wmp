@@ -1,5 +1,5 @@
 // The part of a fetch response the client reads, so a test can supply it.
-export interface FetchResponse {
+interface FetchResponse {
   readonly ok: boolean;
   readonly status: number;
   json(): Promise<unknown>;

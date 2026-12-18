@@ -41,6 +41,14 @@ describe('createCatalogApi', () => {
       'an image with a full address',
       [{ ...product, imageUrl: 'https://evil.example/x.svg' }],
     ],
+    [
+      'an image outside the images folder',
+      [{ ...product, imageUrl: '/admin/x.svg' }],
+    ],
+    [
+      'an image that climbs out of the images folder',
+      [{ ...product, imageUrl: '/images/../admin/x.svg' }],
+    ],
   ])('rejects %s', async (_, answer) => {
     const { client } = clientAnswering(answer);
 
