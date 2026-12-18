@@ -24,7 +24,11 @@ const checkoutServices: Omit<StoreServices, 'catalogApi'> = {
 };
 
 // Draws a component inside a real store whose catalog client is the one given.
-export const renderWithStore = (ui: ReactElement, catalogApi: CatalogApi) => {
-  const store = createStore({ ...checkoutServices, catalogApi });
+export const renderWithStore = (
+  ui: ReactElement,
+  catalogApi: CatalogApi,
+  checkout: Partial<Omit<StoreServices, 'catalogApi'>> = {},
+) => {
+  const store = createStore({ ...checkoutServices, ...checkout, catalogApi });
   return { store, ...render(<Provider store={store}>{ui}</Provider>) };
 };

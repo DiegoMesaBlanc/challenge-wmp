@@ -1,0 +1,98 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.group legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-weight: var(--font-weight-bold);
+}
+
+.field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.field label {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.field input,
+.field select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  color: var(--color-text);
+  font: inherit;
+  /* 16 px keeps iOS from zooming the page when a box is focused. */
+  font-size: var(--font-size-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.invalid {
+  border-color: var(--color-danger);
+}
+
+.error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--font-size-sm);
+}
+
+.cardNumber {
+  position: relative;
+  display: flex;
+}
+
+.brand {
+  position: absolute;
+  /* Level with the box: the height of the label and its gap, plus a margin. */
+  top: calc(var(--font-size-sm) * var(--line-height) + var(--space-1) + 0.5rem);
+  right: var(--space-2);
+  height: 2rem;
+  pointer-events: none;
+}
+
+.pair {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.submit {
+  min-height: var(--control-height);
+  color: var(--color-primary-contrast);
+  font: inherit;
+  font-weight: var(--font-weight-bold);
+  background: var(--color-primary);
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.submit:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
