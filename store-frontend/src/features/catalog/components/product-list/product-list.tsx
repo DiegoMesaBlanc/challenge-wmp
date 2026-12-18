@@ -3,6 +3,8 @@ import { useProducts } from '../../hooks/use-products/use-products';
 import { ProductCard } from '../product-card/product-card';
 import styles from './product-list.module.css';
 
+const SKELETON_SLOTS = [1, 2, 3];
+
 export const ProductList = () => {
   const { products, status, errorCode, load, select } = useProducts();
 
@@ -19,7 +21,20 @@ export const ProductList = () => {
   }
 
   if (status !== LOAD_STATUS.SUCCEEDED) {
-    return <p className={styles.message}>Loading products…</p>;
+    return (
+      <div role="status">
+        <p className={styles.loading}>Loading products…</p>
+        <ul className={styles.grid} aria-hidden="true">
+          {SKELETON_SLOTS.map((slot) => (
+            <li key={slot} className={styles.skeleton}>
+              <span className={styles.skeletonStage} />
+              <span className={styles.skeletonLine} />
+              <span className={styles.skeletonLineShort} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
   }
 
   if (products.length === 0) {
