@@ -1,4 +1,5 @@
 import { formatPrice } from '../../../../shared/format/format-price/format-price';
+import { StatusMark } from '../status-mark/status-mark';
 import styles from './payment-result.module.css';
 import type { PaymentResultProps } from './payment-result.types';
 
@@ -10,8 +11,11 @@ export const PaymentResult = ({
   onRetry,
 }: PaymentResultProps) => (
   <div className={styles.result}>
-    <h3 className={`${styles.title} ${styles[copy.tone]}`}>{copy.title}</h3>
-    <p className={styles.message}>{copy.message}</p>
+    <div className={styles.heading}>
+      <StatusMark tone={copy.tone} />
+      <h3 className={styles.title}>{copy.title}</h3>
+      <p className={styles.message}>{copy.message}</p>
+    </div>
     <dl className={styles.details}>
       <div className={styles.row}>
         <dt>Product</dt>

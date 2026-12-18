@@ -6,22 +6,39 @@
   align-items: flex-end;
   justify-content: center;
   background: var(--color-overlay);
+  animation: backdrop-in var(--duration-quick) var(--ease-out);
 }
 
-/* A sheet that fills the small screens and scrolls inside. */
+/*
+ * A sheet that fills the small screens. The header stays at the top, the
+ * content scrolls, and the form keeps its pay button at the bottom.
+ */
 .dialog {
+  --sheet-padding: var(--space-4);
+
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
   box-sizing: border-box;
   width: 100%;
   max-height: 100dvh;
-  padding: var(--space-4);
-  padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
-  overflow-y: auto;
+  overflow: hidden;
   background: var(--color-surface);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   box-shadow: var(--shadow-modal);
+  animation: sheet-in var(--duration-sheet) var(--ease-out);
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-5));
+  }
 }
 
 @media (min-width: 600px) {
@@ -30,9 +47,10 @@
   }
 
   .dialog {
+    --sheet-padding: var(--space-5);
+
     max-width: 32rem;
     max-height: 90dvh;
-    padding: var(--space-5);
     border-radius: var(--radius-lg);
   }
 }
@@ -42,45 +60,114 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--sheet-padding);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .title {
-  margin: 0;
-  font-size: var(--font-size-lg);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
 }
 
-.close,
+.close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-quick) var(--ease-out),
+    color var(--duration-quick) var(--ease-out);
+}
+
+.close:hover:not(:disabled) {
+  color: var(--color-text);
+  background: var(--color-surface-sunken);
+}
+
+.close:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--sheet-padding) var(--sheet-padding) 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The form ends with its own pay footer, flush with the sheet. Any other
+   content keeps the space of the sheet below it. */
+.content > :last-child:not(form) {
+  margin-bottom: calc(var(--sheet-padding) + env(safe-area-inset-bottom));
+}
+
 .action {
   min-height: var(--control-height);
   padding: 0 var(--space-4);
   color: var(--color-text);
   font: inherit;
+  font-weight: var(--font-weight-medium);
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   cursor: pointer;
+  transition: background-color var(--duration-quick) var(--ease-out);
 }
 
-.close:disabled,
+.action:hover:not(:disabled) {
+  background: var(--color-surface-sunken);
+}
+
 .action:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
 .banner {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  color: var(--color-danger);
-  background: var(--color-background);
-  border: 1px solid var(--color-danger);
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
 }
 
 .banner p {
   margin: 0;
+}
+
+/* The lamp says which kind of notice this is, next to the words. */
+.banner::before {
+  position: absolute;
+  top: calc(var(--space-3) + (1lh - var(--lamp-size)) / 2);
+  left: var(--space-3);
+  width: var(--lamp-size);
+  height: var(--lamp-size);
+  border-radius: 50%;
+  content: '';
+}
+
+.failed::before {
+  background: var(--color-lamp-out);
+}
+
+.waiting::before {
+  background: var(--color-lamp-low);
 }
 
 .code {
@@ -90,5 +177,7 @@
 
 .message {
   margin: 0;
+  padding: var(--space-6) 0;
   color: var(--color-text-muted);
+  text-align: center;
 }

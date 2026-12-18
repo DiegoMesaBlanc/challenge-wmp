@@ -158,9 +158,11 @@ export const CheckoutForm = ({
         </div>
       </fieldset>
 
-      <button className={styles.submit} type="submit" disabled={disabled}>
-        {submitLabel}
-      </button>
+      <div className={styles.footer}>
+        <button className={styles.submit} type="submit" disabled={disabled}>
+          {submitLabel}
+        </button>
+      </div>
     </form>
   );
 };

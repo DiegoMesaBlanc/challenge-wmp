@@ -1,0 +1,38 @@
+.mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+}
+
+.success {
+  color: var(--color-success);
+  background: color-mix(
+    in srgb,
+    var(--color-lamp-ok) 14%,
+    var(--color-surface)
+  );
+}
+
+.failure {
+  color: var(--color-danger);
+  background: color-mix(
+    in srgb,
+    var(--color-lamp-out) 12%,
+    var(--color-surface)
+  );
+}
+
+.stroke {
+  stroke-dasharray: 32;
+  stroke-dashoffset: 0;
+  animation: draw var(--duration-draw) var(--ease-out);
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 32;
+  }
+}

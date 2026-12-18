@@ -6,6 +6,7 @@ import { useCheckout } from '../../hooks/use-checkout/use-checkout';
 import { orderTotal } from '../../services/checkout-form/order-total';
 import { toPaymentRequest } from '../../services/checkout-form/to-payment-request';
 import { CheckoutForm } from '../checkout-form/checkout-form';
+import { CloseIcon } from '../close-icon/close-icon';
 import { OrderSummary } from '../order-summary/order-summary';
 import { PaymentResult } from '../payment-result/payment-result';
 import styles from './checkout-modal.module.css';
@@ -63,7 +64,7 @@ export const CheckoutModal = ({ product, onClose }: CheckoutModalProps) => {
 
     if (configStatus === LOAD_STATUS.FAILED) {
       return (
-        <div className={styles.banner} role="alert">
+        <div className={`${styles.banner} ${styles.failed}`} role="alert">
           <p>We could not load the fees.</p>
           <p className={styles.code}>{configErrorCode}</p>
           <button type="button" className={styles.action} onClick={loadConfig}>
@@ -79,7 +80,10 @@ export const CheckoutModal = ({ product, onClose }: CheckoutModalProps) => {
       <>
         <OrderSummary product={product} fees={config.fees} />
         {errorCode ? (
-          <div className={styles.banner} role="alert">
+          <div
+            className={`${styles.banner} ${stillProcessing ? styles.waiting : styles.failed}`}
+            role="alert"
+          >
             {stillProcessing ? (
               <>
                 <p>Your payment is still being processed.</p>
@@ -118,12 +122,13 @@ export const CheckoutModal = ({ product, onClose }: CheckoutModalProps) => {
             type="button"
             className={styles.close}
             disabled={running}
+            aria-label="Close"
             onClick={onClose}
           >
-            Close
+            <CloseIcon />
           </button>
         </header>
-        {body()}
+        <div className={styles.content}>{body()}</div>
       </section>
     </div>
   );

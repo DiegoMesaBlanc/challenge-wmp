@@ -1,7 +1,7 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-5);
 }
 
 .group {
@@ -15,9 +15,9 @@
 }
 
 .group legend {
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-3);
   padding: 0;
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-semibold);
 }
 
 .field {
@@ -31,6 +31,7 @@
 .field label {
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
 }
 
 .field input,
@@ -44,11 +45,27 @@
   /* 16 px keeps iOS from zooming the page when a box is focused. */
   font-size: var(--font-size-md);
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
+  transition: border-color var(--duration-quick) var(--ease-out);
 }
 
-.invalid {
+.field input:focus-visible,
+.field select:focus-visible {
+  border-color: var(--color-primary);
+  outline-offset: 0;
+}
+
+.field input:disabled,
+.field select:disabled {
+  color: var(--color-text-muted);
+  background: var(--color-surface-sunken);
+}
+
+/* Two classes, so it wins over the border the field box sets for itself, and
+   it also wins over the focus color so a wrong field stays marked. */
+.field .invalid,
+.field .invalid:focus-visible {
   border-color: var(--color-danger);
 }
 
@@ -77,15 +94,31 @@
   gap: var(--space-3);
 }
 
+/* The pay button stays in reach while the form scrolls. */
+.footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  /* --sheet-padding comes from the sheet that holds the form. */
+  margin: 0 calc(var(--sheet-padding, var(--space-4)) * -1);
+  padding: var(--space-3) var(--sheet-padding, var(--space-4));
+  padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+}
+
 .submit {
   min-height: var(--control-height);
   color: var(--color-primary-contrast);
   font: inherit;
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-semibold);
   background: var(--color-primary);
   border: 0;
   border-radius: var(--radius-sm);
   cursor: pointer;
+  transition: background-color var(--duration-quick) var(--ease-out);
 }
 
 .submit:hover:not(:disabled) {
