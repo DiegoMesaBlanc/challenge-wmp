@@ -4,6 +4,6 @@ export const CHECKOUT_SETTINGS = {
   // bank is still working and can check again.
   POLL_MAX_ATTEMPTS: 10,
   POLL_INTERVAL_MS: 2_000,
-  // Only the id of the transaction is kept, never anything about the card.
-  STORAGE_KEY: 'store.checkout.transaction-id',
+  // What the browser keeps of a purchase: ids only, nothing about the card.
+  STORAGE_KEY: 'store.checkout.progress',
 } as const;

@@ -4,13 +4,18 @@ import { describe, expect, jest, test } from '@jest/globals';
 import { ApiError } from '../../../../shared/api/api-error/api-error';
 import type { CatalogApi } from '../../services/catalog-api/catalog-api.types';
 import type { Product } from '../../types/product.types';
-import { fetchProducts, productSelected } from './products.actions';
+import {
+  fetchProducts,
+  productSelected,
+  productSelectionCleared,
+} from './products.actions';
 import { productsReducer } from './products.reducer';
 import {
   selectProducts,
   selectProductsErrorCode,
   selectProductsStatus,
   selectSelectedProduct,
+  selectSelectedProductId,
 } from './products.selectors';
 
 const watch: Product = {
@@ -109,5 +114,16 @@ describe('products state', () => {
     store.dispatch(productSelected('sport-watch'));
 
     expect(selectSelectedProduct(store.getState())).toEqual(watch);
+    expect(selectSelectedProductId(store.getState())).toBe('sport-watch');
+  });
+
+  test('forgets the selected product when the selection is cleared', () => {
+    const store = storeWith({ listProducts: async () => [watch] });
+    store.dispatch(productSelected('sport-watch'));
+
+    store.dispatch(productSelectionCleared());
+
+    expect(selectSelectedProductId(store.getState())).toBeUndefined();
+    expect(selectSelectedProduct(store.getState())).toBeUndefined();
   });
 });

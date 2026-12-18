@@ -7,6 +7,10 @@ import type { ProductsThunkConfig } from './products.types';
 
 export const productSelected = createAction<string>('products/productSelected');
 
+export const productSelectionCleared = createAction(
+  'products/productSelectionCleared',
+);
+
 export const fetchProducts = createAsyncThunk<
   readonly Product[],
   void,

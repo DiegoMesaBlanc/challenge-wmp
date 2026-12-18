@@ -2,7 +2,11 @@ import { createReducer } from '@reduxjs/toolkit';
 
 import { API_ERROR } from '../../../../shared/api/api-error/api-error-codes';
 import { LOAD_STATUS } from '../../../../shared/constants/load-status/load-status';
-import { fetchProducts, productSelected } from './products.actions';
+import {
+  fetchProducts,
+  productSelected,
+  productSelectionCleared,
+} from './products.actions';
 import type { ProductsState } from './products.types';
 
 const initialState: ProductsState = {
@@ -32,5 +36,9 @@ export const productsReducer = createReducer(initialState, (builder) => {
     .addCase(productSelected, (state, action) => ({
       ...state,
       selectedProductId: action.payload,
+    }))
+    .addCase(productSelectionCleared, (state) => ({
+      ...state,
+      selectedProductId: undefined,
     }));
 });
