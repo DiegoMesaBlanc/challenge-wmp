@@ -1,7 +1,11 @@
+import { useState } from 'react';
+
+import { describeError } from '../../../../shared/api/describe-error/describe-error';
 import { LOAD_STATUS } from '../../../../shared/constants/load-status/load-status';
 import { formatPrice } from '../../../../shared/format/format-price/format-price';
 import { CHECKOUT_ERROR } from '../../constants/checkout-error/checkout-error';
 import { PAYMENT_RESULT_COPY } from '../../constants/payment-result/payment-result';
+import { TRANSACTION_STATUS } from '../../constants/transaction-status/transaction-status';
 import { useCheckout } from '../../hooks/use-checkout/use-checkout';
 import { orderTotal } from '../../services/checkout-form/order-total';
 import { toPaymentRequest } from '../../services/checkout-form/to-payment-request';
@@ -27,6 +31,8 @@ export const CheckoutModal = ({ product, onClose }: CheckoutModalProps) => {
     startOver,
   } = useCheckout();
 
+  const [leaving, setLeaving] = useState(false);
+
   const running = status === LOAD_STATUS.LOADING;
   const stillProcessing = errorCode === CHECKOUT_ERROR.STILL_PROCESSING;
   // Once the payment has its final answer the result replaces the form. A
@@ -40,6 +46,21 @@ export const CheckoutModal = ({ product, onClose }: CheckoutModalProps) => {
   // answer: until then the form must not flash in front of a finished purchase.
   const restoring =
     running && transactionId !== undefined && transaction === undefined;
+
+  const description = describeError(errorCode);
+  // A payment the bank has not answered yet may still be charged, and closing
+  // forgets its order number, so the customer is told before leaving.
+  const unanswered =
+    transaction?.status === TRANSACTION_STATUS.PROCESSING && !running
+      ? transaction
+      : undefined;
+  const handleClose = () => {
+    if (unanswered && !leaving) {
+      setLeaving(true);
+      return;
+    }
+    onClose();
+  };
 
   const submitLabel = (total: number) => {
     if (running) return 'Processing payment…';
@@ -66,7 +87,9 @@ export const CheckoutModal = ({ product, onClose }: CheckoutModalProps) => {
       return (
         <div className={`${styles.banner} ${styles.failed}`} role="alert">
           <p>We could not load the fees.</p>
-          <p className={styles.code}>{configErrorCode}</p>
+          <p className={styles.detail}>
+            {describeError(configErrorCode).message}
+          </p>
           <button type="button" className={styles.action} onClick={loadConfig}>
             Try again
           </button>
@@ -79,7 +102,27 @@ export const CheckoutModal = ({ product, onClose }: CheckoutModalProps) => {
     return (
       <>
         <OrderSummary product={product} fees={config.fees} />
-        {errorCode ? (
+        {leaving && unanswered ? (
+          <div className={`${styles.banner} ${styles.waiting}`} role="alert">
+            <p>
+              If you leave now, you will not see the result of this payment
+              here.
+            </p>
+            <p className={styles.detail}>Order number: {unanswered.id}</p>
+            <div className={styles.actions}>
+              <button
+                type="button"
+                className={styles.action}
+                onClick={() => setLeaving(false)}
+              >
+                Stay
+              </button>
+              <button type="button" className={styles.action} onClick={onClose}>
+                Leave anyway
+              </button>
+            </div>
+          </div>
+        ) : errorCode ? (
           <div
             className={`${styles.banner} ${stillProcessing ? styles.waiting : styles.failed}`}
             role="alert"
@@ -99,16 +142,27 @@ export const CheckoutModal = ({ product, onClose }: CheckoutModalProps) => {
             ) : (
               <>
                 <p>We could not complete the payment.</p>
-                <p className={styles.code}>{errorCode}</p>
+                <p className={styles.detail}>{description.message}</p>
+                {description.retryable ? null : (
+                  <button
+                    type="button"
+                    className={styles.action}
+                    onClick={onClose}
+                  >
+                    Back to products
+                  </button>
+                )}
               </>
             )}
           </div>
         ) : null}
-        <CheckoutForm
-          disabled={locked}
-          submitLabel={submitLabel(orderTotal(product, config.fees))}
-          onSubmit={(values) => pay(toPaymentRequest(values, product.id))}
-        />
+        {description.retryable || !errorCode ? (
+          <CheckoutForm
+            disabled={locked}
+            submitLabel={submitLabel(orderTotal(product, config.fees))}
+            onSubmit={(values) => pay(toPaymentRequest(values, product.id))}
+          />
+        ) : null}
       </>
     );
   };
@@ -123,7 +177,7 @@ export const CheckoutModal = ({ product, onClose }: CheckoutModalProps) => {
             className={styles.close}
             disabled={running}
             aria-label="Close"
-            onClick={onClose}
+            onClick={handleClose}
           >
             <CloseIcon />
           </button>

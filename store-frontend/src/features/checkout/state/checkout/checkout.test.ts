@@ -375,6 +375,151 @@ describe('paying', () => {
     expect(selectCheckoutErrorCode(store.getState())).toBe('OUT_OF_STOCK');
   });
 
+  test('does not ask for the transaction when the backend refuses the payment', async () => {
+    const { store, checkoutApi } = setup({
+      pay: async () => {
+        throw new ApiError('OUT_OF_STOCK', 409);
+      },
+    });
+
+    await store.dispatch(submitPayment(request));
+
+    expect(checkoutApi.getTransaction).not.toHaveBeenCalled();
+  });
+
+  test.each(['REQUEST_TIMEOUT', 'NETWORK_ERROR', 'INVALID_RESPONSE'])(
+    'asks the backend what happened when the payment answer is lost (%s) and shows an approved payment',
+    async (code) => {
+      const getTransaction = jest
+        .fn<CheckoutApi['getTransaction']>()
+        .mockResolvedValue(transaction('APPROVED'));
+      const { store } = setup({
+        pay: async () => {
+          throw new ApiError(code);
+        },
+        getTransaction,
+      });
+
+      await store.dispatch(submitPayment(request));
+
+      expect(getTransaction).toHaveBeenCalledWith('tx-1');
+      expect(selectCheckoutTransaction(store.getState())?.status).toBe(
+        'APPROVED',
+      );
+      expect(selectCheckoutStatus(store.getState())).toBe('succeeded');
+      expect(selectCheckoutErrorCode(store.getState())).toBeUndefined();
+    },
+  );
+
+  test('keeps asking when the bank is still working after a lost payment answer', async () => {
+    const getTransaction = jest
+      .fn<CheckoutApi['getTransaction']>()
+      .mockResolvedValueOnce(transaction('PROCESSING'))
+      .mockResolvedValueOnce(transaction('DECLINED'));
+    const { store } = setup({
+      pay: async () => {
+        throw new ApiError('REQUEST_TIMEOUT');
+      },
+      getTransaction,
+    });
+
+    await store.dispatch(submitPayment(request));
+
+    expect(getTransaction).toHaveBeenCalledTimes(2);
+    expect(selectCheckoutTransaction(store.getState())?.status).toBe(
+      'DECLINED',
+    );
+    expect(selectCheckoutStatus(store.getState())).toBe('succeeded');
+  });
+
+  test('shows the lost answer as a failure when the payment never reached the backend', async () => {
+    const pay = jest
+      .fn<CheckoutApi['pay']>()
+      .mockRejectedValueOnce(new ApiError('REQUEST_TIMEOUT'))
+      .mockResolvedValue(transaction('APPROVED'));
+    const { store, checkoutApi } = setup({
+      pay,
+      getTransaction: async () => transaction('PENDING'),
+    });
+
+    await store.dispatch(submitPayment(request));
+
+    expect(selectCheckoutStatus(store.getState())).toBe('failed');
+    expect(selectCheckoutErrorCode(store.getState())).toBe('REQUEST_TIMEOUT');
+
+    // The customer tries again: the same transaction is paid, not a new one.
+    await store.dispatch(submitPayment(request));
+
+    expect(checkoutApi.createTransaction).toHaveBeenCalledTimes(1);
+    expect(selectCheckoutTransaction(store.getState())?.status).toBe(
+      'APPROVED',
+    );
+  });
+
+  test('keeps the first failure when the transaction cannot be asked for either', async () => {
+    const { store } = setup({
+      pay: async () => {
+        throw new ApiError('REQUEST_TIMEOUT');
+      },
+      getTransaction: async () => {
+        throw new ApiError('NETWORK_ERROR');
+      },
+    });
+
+    await store.dispatch(submitPayment(request));
+
+    expect(selectCheckoutStatus(store.getState())).toBe('failed');
+    expect(selectCheckoutErrorCode(store.getState())).toBe('REQUEST_TIMEOUT');
+  });
+
+  test('sends the same transaction id again when the answer to its creation was lost', async () => {
+    const createTransaction = jest
+      .fn<CheckoutApi['createTransaction']>()
+      .mockRejectedValueOnce(new ApiError('REQUEST_TIMEOUT'))
+      .mockResolvedValue(transaction('PENDING'));
+    const { store, services } = setup({ createTransaction });
+    const newId = jest.spyOn(services, 'newId');
+
+    await store.dispatch(submitPayment(request));
+    expect(selectCheckoutErrorCode(store.getState())).toBe('REQUEST_TIMEOUT');
+    await store.dispatch(submitPayment(request));
+
+    expect(createTransaction).toHaveBeenCalledTimes(2);
+    expect(createTransaction).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ transactionId: 'tx-1' }),
+    );
+    expect(createTransaction).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ transactionId: 'tx-1' }),
+    );
+    expect(newId).toHaveBeenCalledTimes(1);
+    expect(selectCheckoutStatus(store.getState())).toBe('succeeded');
+  });
+
+  test('picks a new transaction id when the order changes after a lost creation answer', async () => {
+    const createTransaction = jest
+      .fn<CheckoutApi['createTransaction']>()
+      .mockRejectedValueOnce(new ApiError('REQUEST_TIMEOUT'))
+      .mockResolvedValue(transaction('PENDING'));
+    const { store } = setup({ createTransaction });
+    await store.dispatch(submitPayment(request));
+
+    await store.dispatch(
+      submitPayment({
+        ...request,
+        order: {
+          ...request.order,
+          delivery: { ...request.order.delivery, address: 'Otra 5' },
+        },
+      }),
+    );
+
+    expect(createTransaction).toHaveBeenLastCalledWith(
+      expect.objectContaining({ transactionId: 'tx-2' }),
+    );
+  });
+
   test('asks the backend for the configuration when it was not loaded yet', async () => {
     const { store, checkoutApi } = setup();
 

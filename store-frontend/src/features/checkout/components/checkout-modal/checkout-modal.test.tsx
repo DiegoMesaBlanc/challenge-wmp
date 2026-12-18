@@ -111,7 +111,11 @@ describe('CheckoutModal', () => {
       .mockResolvedValue(config);
     const { user } = setup({ getConfig });
 
-    expect(await screen.findByText('NETWORK_ERROR')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'We could not reach the server. Check your connection.',
+      ),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText('Base fee')).toBeInTheDocument();
@@ -142,10 +146,73 @@ describe('CheckoutModal', () => {
     await screen.findByText('Base fee');
     await fillAndSend(user);
 
-    expect(await screen.findByText('SERVICE_BUSY')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'The service is busy right now. Try again in a moment.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('SERVICE_BUSY')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     await waitFor(() => expect(pay).toHaveBeenCalledTimes(2));
+  });
+
+  test('offers to go back instead of trying again when the product ran out of stock', async () => {
+    const pay = jest
+      .fn<CheckoutApi['pay']>()
+      .mockRejectedValue(new ApiError('OUT_OF_STOCK'));
+    const { user, onClose } = setup({ pay });
+    await screen.findByText('Base fee');
+    await fillAndSend(user);
+
+    expect(
+      await screen.findByText('This product just ran out of stock.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('Card number')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Try again' }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back to products' }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('shows an approved payment whose answer was lost, without asking the customer to pay again', async () => {
+    const pay = jest
+      .fn<CheckoutApi['pay']>()
+      .mockRejectedValue(new ApiError('REQUEST_TIMEOUT'));
+    const { user } = setup({
+      pay,
+      getTransaction: async () => transaction('APPROVED'),
+    });
+    await screen.findByText('Base fee');
+    await fillAndSend(user);
+
+    expect(await screen.findByText('Payment approved')).toBeInTheDocument();
+    expect(pay).toHaveBeenCalledTimes(1);
+  });
+
+  test('warns before closing while the bank has not answered, and keeps the order number in sight', async () => {
+    const { user, onClose } = setup({
+      pay: async () => transaction('PROCESSING'),
+      getTransaction: async () => transaction('PROCESSING'),
+    });
+    await screen.findByText('Base fee');
+    await fillAndSend(user);
+    await screen.findByText('Your payment is still being processed.');
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText('Order number: tx-1')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Stay' }));
+    expect(screen.queryByText('Order number: tx-1')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('button', { name: 'Leave anyway' }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   test('asks again for a payment that is still being processed', async () => {

@@ -8,6 +8,9 @@ export {
   restoreCheckout,
 } from './state/checkout/checkout.actions';
 export { checkoutReducer } from './state/checkout/checkout.reducer';
-export { selectCheckoutTransactionId } from './state/checkout/checkout.selectors';
+export {
+  selectCheckoutErrorCode,
+  selectCheckoutTransactionId,
+} from './state/checkout/checkout.selectors';
 export { isSavedTransactionId } from './state/checkout/checkout-snapshot';
 export type { CheckoutServices } from './state/checkout/checkout.types';

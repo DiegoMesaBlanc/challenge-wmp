@@ -5,6 +5,7 @@ import { LOAD_STATUS } from '../../../../shared/constants/load-status/load-statu
 import { CHECKOUT_ERROR } from '../../constants/checkout-error/checkout-error';
 import { CHECKOUT_SETTINGS } from '../../constants/checkout-settings/checkout-settings';
 import { TRANSACTION_STATUS } from '../../constants/transaction-status/transaction-status';
+import { UNCERTAIN_OUTCOME_CODES } from '../../constants/uncertain-outcome/uncertain-outcome';
 import type { CheckoutConfig } from '../../types/checkout-config.types';
 import type { PaymentRequest } from '../../types/payment-request.types';
 import type { Transaction } from '../../types/transaction.types';
@@ -14,6 +15,10 @@ import { orderKeyOf } from './order-key';
 export const paymentStarted = createAction('checkout/paymentStarted');
 export const paymentFinished = createAction('checkout/paymentFinished');
 export const paymentFailed = createAction<string>('checkout/paymentFailed');
+export const orderAttempted = createAction<{
+  readonly key: string;
+  readonly id: string;
+}>('checkout/orderAttempted');
 export const orderCreated = createAction<{
   readonly transaction: Transaction;
   readonly key: string;
@@ -80,6 +85,30 @@ export const pollTransaction = createAsyncThunk<
   },
 );
 
+// The pay call failed without saying whether the bank charged the card. The
+// transaction says it: if the payment went through, that answer is the
+// result; if it did not, the customer sees the original failure and may try
+// again, which the backend answers from what it already stored.
+const reconcilePayment =
+  (transactionId: string, code: string): CheckoutThunk =>
+  async (dispatch, _getState, extra) => {
+    try {
+      const latest = await extra.checkoutApi.getTransaction(transactionId);
+      dispatch(transactionUpdated(latest));
+      if (latest.status === TRANSACTION_STATUS.PROCESSING) {
+        await dispatch(pollTransaction(latest.id));
+        return;
+      }
+      if (latest.status !== TRANSACTION_STATUS.PENDING) {
+        dispatch(paymentFinished());
+        return;
+      }
+    } catch {
+      // The failure already known is the one worth showing.
+    }
+    dispatch(paymentFailed(code));
+  };
+
 // This one is a plain thunk and not createAsyncThunk on purpose: the argument
 // of an async thunk is copied into every action it dispatches, and the card
 // must never travel in an action. Here it only lives in this function.
@@ -104,25 +133,44 @@ export const submitPayment =
       // order, so a retry after a card error does not leave a trail of orders.
       // If the customer changed anything, the old order is left behind.
       const key = orderKeyOf(order);
-      const created =
+      let created: Transaction;
+      if (
         existing?.status === TRANSACTION_STATUS.PENDING &&
         getState().checkout.orderKey === key
-          ? existing
-          : await extra.checkoutApi.createTransaction({
-              ...order,
-              transactionId: extra.newId(),
-            });
+      ) {
+        created = existing;
+      } else {
+        // The id is picked once per order. If the answer to the creation is
+        // lost, the retry sends the same id and the backend returns the order
+        // it already stored instead of opening another one.
+        const { attempt } = getState().checkout;
+        const id = attempt?.key === key ? attempt.id : extra.newId();
+        dispatch(orderAttempted({ key, id }));
+        created = await extra.checkoutApi.createTransaction({
+          ...order,
+          transactionId: id,
+        });
+      }
       dispatch(orderCreated({ transaction: created, key }));
 
       const gateway = extra.createGatewayApi(config);
       const acceptance = await gateway.getAcceptance();
       const cardToken = await gateway.tokenizeCard(card);
-      const paid = await extra.checkoutApi.pay(created.id, {
-        cardToken,
-        acceptanceToken: acceptance.acceptanceToken,
-        personalDataToken: acceptance.personalDataToken,
-        installments,
-      });
+
+      let paid: Transaction;
+      try {
+        paid = await extra.checkoutApi.pay(created.id, {
+          cardToken,
+          acceptanceToken: acceptance.acceptanceToken,
+          personalDataToken: acceptance.personalDataToken,
+          installments,
+        });
+      } catch (error) {
+        const code = readErrorCode(error);
+        if (!UNCERTAIN_OUTCOME_CODES.has(code)) throw error;
+        await dispatch(reconcilePayment(created.id, code));
+        return;
+      }
       dispatch(transactionUpdated(paid));
 
       if (paid.status === TRANSACTION_STATUS.PROCESSING) {

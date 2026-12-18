@@ -6,7 +6,10 @@ import { renderWithStore } from '../../testing/render-with-store';
 import { productSelected } from '../features/catalog';
 import type { Product } from '../features/catalog';
 import type { CheckoutApi } from '../features/checkout/services/checkout-api/checkout-api.types';
-import { checkoutRestored } from '../features/checkout/state/checkout/checkout.actions';
+import {
+  checkoutRestored,
+  paymentFailed,
+} from '../features/checkout/state/checkout/checkout.actions';
 import { App } from './app';
 
 const watch: Product = {
@@ -88,5 +91,26 @@ describe('App', () => {
     await user.click(await screen.findByRole('button', { name: 'Close' }));
 
     await waitFor(() => expect(listProducts).toHaveBeenCalledTimes(2));
+  });
+
+  test('fetches the products again when a purchase fails because the stock changed', async () => {
+    const user = userEvent.setup();
+    const listProducts = jest.fn(async () => [watch]);
+    const { store } = renderWithStore(
+      <App />,
+      { listProducts },
+      { checkoutApi },
+    );
+    await screen.findByRole('heading', { name: 'Sport watch' });
+    store.dispatch(productSelected('sport-watch'));
+    await screen.findByText('Base fee');
+    store.dispatch(paymentFailed('OUT_OF_STOCK'));
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Back to products' }),
+    );
+
+    await waitFor(() => expect(listProducts).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

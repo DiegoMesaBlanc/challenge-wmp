@@ -10,25 +10,27 @@ import {
 } from '../../features/catalog';
 import {
   checkoutReset,
+  selectCheckoutErrorCode,
   selectCheckoutTransactionId,
 } from '../../features/checkout';
 import { useAppDispatch, useAppSelector } from '../store/store-hooks';
 
 // The product being bought, and how to leave the purchase. Closing it forgets
 // the product and the payment; the list is fetched again only when a payment
-// was made, because that is the only way the stock changed.
+// was made or failed, because that is when the stock may have changed.
 export const useSelectedProduct = () => {
   const dispatch = useAppDispatch();
   const product = useAppSelector(selectSelectedProduct);
   const productId = useAppSelector(selectSelectedProductId);
   const productsStatus = useAppSelector(selectProductsStatus);
   const transactionId = useAppSelector(selectCheckoutTransactionId);
+  const errorCode = useAppSelector(selectCheckoutErrorCode);
 
   const close = useCallback(() => {
     dispatch(productSelectionCleared());
     dispatch(checkoutReset());
-    if (transactionId) void dispatch(fetchProducts());
-  }, [dispatch, transactionId]);
+    if (transactionId || errorCode) void dispatch(fetchProducts());
+  }, [dispatch, errorCode, transactionId]);
 
   // A product saved from an earlier visit may not exist any more.
   useEffect(() => {

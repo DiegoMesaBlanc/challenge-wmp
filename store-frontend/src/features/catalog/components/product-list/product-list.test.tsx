@@ -60,7 +60,10 @@ describe('ProductList', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'We could not load the products.',
     );
-    expect(screen.getByText('REQUEST_TIMEOUT')).toBeInTheDocument();
+    expect(
+      screen.getByText('The server took too long to answer.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('REQUEST_TIMEOUT')).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 

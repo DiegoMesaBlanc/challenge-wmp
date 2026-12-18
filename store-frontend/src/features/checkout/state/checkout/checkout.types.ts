@@ -17,6 +17,10 @@ export interface CheckoutState {
   readonly transaction: Transaction | undefined;
   // Which order the transaction was created for; not kept after a refresh.
   readonly orderKey: string | undefined;
+  // The id the browser picked for the order being created, and the order it
+  // belongs to. It stays the same until the order changes, so a retry after a
+  // lost answer reaches the same transaction.
+  readonly attempt: { readonly key: string; readonly id: string } | undefined;
 }
 
 // The part of the whole state this unit reads, whatever else the store holds.

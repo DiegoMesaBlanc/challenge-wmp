@@ -6,6 +6,7 @@ import {
   checkoutReset,
   checkoutRestored,
   fetchCheckoutConfig,
+  orderAttempted,
   orderCreated,
   paymentFailed,
   paymentFinished,
@@ -24,6 +25,7 @@ const initialState: CheckoutState = {
   transactionId: undefined,
   transaction: undefined,
   orderKey: undefined,
+  attempt: undefined,
 };
 
 export const checkoutReducer = createReducer(initialState, (builder) => {
@@ -62,11 +64,17 @@ export const checkoutReducer = createReducer(initialState, (builder) => {
       transactionId: action.payload.id,
       transaction: action.payload,
     }))
+    .addCase(orderAttempted, (state, action) => ({
+      ...state,
+      attempt: action.payload,
+    }))
     .addCase(orderCreated, (state, action) => ({
       ...state,
       transactionId: action.payload.transaction.id,
       transaction: action.payload.transaction,
       orderKey: action.payload.key,
+      // The transaction exists now; the id was only needed until it did.
+      attempt: undefined,
     }))
     .addCase(pollTransaction.pending, (state) => ({
       ...state,

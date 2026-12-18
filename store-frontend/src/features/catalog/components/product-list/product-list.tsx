@@ -1,3 +1,4 @@
+import { describeError } from '../../../../shared/api/describe-error/describe-error';
 import { LOAD_STATUS } from '../../../../shared/constants/load-status/load-status';
 import { SKELETON_SLOTS } from '../../constants/skeleton-slots/skeleton-slots';
 import { useProducts } from '../../hooks/use-products/use-products';
@@ -11,7 +12,7 @@ export const ProductList = () => {
     return (
       <section className={styles.message} role="alert">
         <p>We could not load the products.</p>
-        <p className={styles.code}>{errorCode}</p>
+        <p className={styles.detail}>{describeError(errorCode).message}</p>
         <button className={styles.retry} type="button" onClick={load}>
           Try again
         </button>
