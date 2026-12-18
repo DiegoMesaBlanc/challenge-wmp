@@ -117,7 +117,7 @@ describe('CheckoutModal', () => {
     expect(await screen.findByText('Base fee')).toBeInTheDocument();
   });
 
-  test('sends the payment with the card number as digits and locks the form', async () => {
+  test('sends the payment with the card number as digits and shows the result', async () => {
     const { user, createTransaction, pay } = setup();
     await screen.findByText('Base fee');
 
@@ -127,9 +127,10 @@ describe('CheckoutModal', () => {
     expect(createTransaction).toHaveBeenCalledWith(
       expect.objectContaining({ productId: 'sport-watch' }),
     );
-    await waitFor(() =>
-      expect(screen.getByLabelText('Card number')).toBeDisabled(),
-    );
+    expect(await screen.findByText('Payment approved')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Card number')).not.toBeInTheDocument();
+    expect(screen.getByText('tx-1')).toBeInTheDocument();
+    expect(screen.getByText('COP 202,900')).toBeInTheDocument();
   });
 
   test('names the failure and lets the customer try again', async () => {
@@ -193,7 +194,7 @@ describe('CheckoutModal', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled(),
     );
-    expect(screen.getByLabelText('Card number')).toBeDisabled();
+    expect(await screen.findByText('Payment declined')).toBeInTheDocument();
   });
 
   test('lets the customer pay a purchase that was created but not paid', async () => {
@@ -206,6 +207,72 @@ describe('CheckoutModal', () => {
 
     expect(screen.getByLabelText('Card number')).toBeEnabled();
     expect(screen.getByRole('button', { name: /^Pay / })).toBeEnabled();
+  });
+
+  test('leaves the result through the button to go back to the products', async () => {
+    const { user, onClose } = setup();
+    await screen.findByText('Base fee');
+    await fillAndSend(user);
+    await screen.findByText('Payment approved');
+
+    expect(
+      screen.queryByRole('button', { name: 'Try another card' }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back to products' }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('offers an empty form again after a declined payment', async () => {
+    const { user } = setup({ pay: async () => transaction('DECLINED') });
+    await screen.findByText('Base fee');
+    await fillAndSend(user);
+    await screen.findByText('Payment declined');
+
+    await user.click(screen.getByRole('button', { name: 'Try another card' }));
+
+    expect(screen.getByLabelText('Card number')).toHaveValue('');
+    expect(screen.getByLabelText('Card number')).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^Pay / })).toBeEnabled();
+  });
+
+  test.each([
+    ['APPROVED', 'Payment approved', false],
+    ['DECLINED', 'Payment declined', true],
+    ['VOIDED', 'Payment voided', false],
+    ['ERROR', 'Payment failed', true],
+  ] as const)(
+    'shows the %s result of a purchase found after a refresh',
+    async (status, title, canRetry) => {
+      const { store } = setup({
+        getTransaction: async () => transaction(status),
+      });
+      await screen.findByText('Base fee');
+
+      await store.dispatch(restoreCheckout('tx-1'));
+
+      expect(screen.getByText(title)).toBeInTheDocument();
+      expect(screen.queryByLabelText('Card number')).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Try another card' }) !== null,
+      ).toBe(canRetry);
+    },
+  );
+
+  test('does not show the form while a purchase found after a refresh is being checked', async () => {
+    let answer: (found: Transaction) => void = () => undefined;
+    const getTransaction = jest.fn<CheckoutApi['getTransaction']>(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    const { store } = setup({ getTransaction });
+    await screen.findByText('Base fee');
+
+    void store.dispatch(restoreCheckout('tx-1'));
+
+    expect(await screen.findByText('Loading…')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Card number')).not.toBeInTheDocument();
+    answer(transaction('APPROVED'));
+    expect(await screen.findByText('Payment approved')).toBeInTheDocument();
   });
 
   test('closes through the button it is given', async () => {

@@ -6,6 +6,7 @@ import {
 } from '../../../../app/store/store-hooks';
 import { LOAD_STATUS } from '../../../../shared/constants/load-status/load-status';
 import {
+  checkoutReset,
   fetchCheckoutConfig,
   pollTransaction,
   submitPayment,
@@ -17,6 +18,7 @@ import {
   selectCheckoutErrorCode,
   selectCheckoutStatus,
   selectCheckoutTransaction,
+  selectCheckoutTransactionId,
 } from '../../state/checkout/checkout.selectors';
 import type { PaymentRequest } from '../../types/payment-request.types';
 
@@ -30,6 +32,7 @@ export const useCheckout = () => {
   const status = useAppSelector(selectCheckoutStatus);
   const errorCode = useAppSelector(selectCheckoutErrorCode);
   const transaction = useAppSelector(selectCheckoutTransaction);
+  const transactionId = useAppSelector(selectCheckoutTransactionId);
 
   const loadConfig = useCallback(() => {
     void dispatch(fetchCheckoutConfig());
@@ -47,6 +50,11 @@ export const useCheckout = () => {
     [dispatch],
   );
 
+  // Forgets the purchase that ended, keeping the fees, so a new card can be tried.
+  const startOver = useCallback(() => {
+    dispatch(checkoutReset());
+  }, [dispatch]);
+
   useEffect(() => {
     if (configStatus === LOAD_STATUS.IDLE) loadConfig();
   }, [configStatus, loadConfig]);
@@ -58,8 +66,10 @@ export const useCheckout = () => {
     status,
     errorCode,
     transaction,
+    transactionId,
     loadConfig,
     pay,
     checkAgain,
+    startOver,
   };
 };

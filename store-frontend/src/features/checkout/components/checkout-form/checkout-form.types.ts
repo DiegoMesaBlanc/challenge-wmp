@@ -3,7 +3,7 @@ import type { HTMLInputAutoCompleteAttribute } from 'react';
 import type { CheckoutFormValues } from '../../types/checkout-form.types';
 
 export interface CheckoutFormProps {
-  // True while a payment runs or has ended: nothing can be changed or sent.
+  // True while a payment runs or is being checked: nothing can be changed or sent.
   readonly disabled: boolean;
   readonly submitLabel: string;
   // Receives the values already checked and without outer spaces.

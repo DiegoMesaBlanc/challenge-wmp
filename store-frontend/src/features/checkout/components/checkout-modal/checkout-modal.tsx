@@ -1,12 +1,13 @@
 import { LOAD_STATUS } from '../../../../shared/constants/load-status/load-status';
 import { formatPrice } from '../../../../shared/format/format-price/format-price';
 import { CHECKOUT_ERROR } from '../../constants/checkout-error/checkout-error';
-import { TRANSACTION_STATUS } from '../../constants/transaction-status/transaction-status';
+import { PAYMENT_RESULT_COPY } from '../../constants/payment-result/payment-result';
 import { useCheckout } from '../../hooks/use-checkout/use-checkout';
 import { orderTotal } from '../../services/checkout-form/order-total';
 import { toPaymentRequest } from '../../services/checkout-form/to-payment-request';
 import { CheckoutForm } from '../checkout-form/checkout-form';
 import { OrderSummary } from '../order-summary/order-summary';
+import { PaymentResult } from '../payment-result/payment-result';
 import styles from './checkout-modal.module.css';
 import type { CheckoutModalProps } from './checkout-modal.types';
 
@@ -18,21 +19,26 @@ export const CheckoutModal = ({ product, onClose }: CheckoutModalProps) => {
     status,
     errorCode,
     transaction,
+    transactionId,
     loadConfig,
     pay,
     checkAgain,
+    startOver,
   } = useCheckout();
 
   const running = status === LOAD_STATUS.LOADING;
   const stillProcessing = errorCode === CHECKOUT_ERROR.STILL_PROCESSING;
-  // A transaction that is neither waiting for its payment nor in the bank's
-  // hands has its final answer: the form cannot be sent again. A created but
-  // unpaid one (PENDING) can still be paid.
-  const settled =
-    transaction !== undefined &&
-    transaction.status !== TRANSACTION_STATUS.PENDING &&
-    transaction.status !== TRANSACTION_STATUS.PROCESSING;
-  const locked = running || settled || stillProcessing;
+  // Once the payment has its final answer the result replaces the form. A
+  // transaction that was created but not paid (PENDING) has no answer yet and
+  // can still be paid.
+  const copy = transaction
+    ? PAYMENT_RESULT_COPY[transaction.status]
+    : undefined;
+  const locked = running || stillProcessing;
+  // After a refresh the id comes back first and the transaction with the first
+  // answer: until then the form must not flash in front of a finished purchase.
+  const restoring =
+    running && transactionId !== undefined && transaction === undefined;
 
   const submitLabel = (total: number) => {
     if (running) return 'Processing payment…';
@@ -41,6 +47,20 @@ export const CheckoutModal = ({ product, onClose }: CheckoutModalProps) => {
   };
 
   const body = () => {
+    if (transaction && copy) {
+      return (
+        <PaymentResult
+          transaction={transaction}
+          copy={copy}
+          productName={product.name}
+          onBack={onClose}
+          onRetry={startOver}
+        />
+      );
+    }
+
+    if (restoring) return <p className={styles.message}>Loading…</p>;
+
     if (configStatus === LOAD_STATUS.FAILED) {
       return (
         <div className={styles.banner} role="alert">
