@@ -185,6 +185,26 @@ Known limit: a payment can stay processing, with its unit held, in these cases:
 
 Confirm at the gateway that no transaction exists for the reference before releasing it by hand.
 
+## Audit trail
+
+The function writes one JSON object per line to its log group (seven days of retention) with the context `Audit`. The fields are named one by one in `src/adapters/outbound/logging/create-audit-log.ts`, so an input that gains a field later cannot carry it into the log. No line holds personal data: a transaction is named by its id, and the statuses and reasons are closed values.
+
+| `message.event`    | Level | Fields                                  | Written when                                                                                                |
+| ------------------ | ----- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `transition`       | log   | `transactionId`, `from`, `to`, `reason` | the ledger confirms a create, a reservation, the claim of the submission, an approval or a release          |
+| `payment_mismatch` | warn  | `transactionId`, `chargeId`             | a charge does not match its transaction; `chargeId` is the id of the gateway transaction, not its reference |
+| `rate_limited`     | warn  | `route`                                 | the first refusal of a caller on a route in a window; the address is never logged                           |
+| `audit_failed`     | error | `failure`                               | the logger itself failed; only the error name is kept, and the request goes on as if nothing had happened   |
+
+The `transition` entries come from one decorator over the ledger port (`src/application/services/audited-checkout-ledger.ts:32`), wired in `src/app.module.ts:154`. Every use case that writes to the ledger is covered without a change, reconciliation included.
+
+What the trail does not show:
+
+- A write the ledger reports as failed leaves no entry, even if it landed (a timeout, for example). A later reconciliation then finds the status already final and writes nothing, so an approval can be missing from the trail. The transaction record (`status`, `updatedAt`) stays the authority; an absent entry does not mean that nothing happened.
+- Attaching the gateway id to a processing transaction is not logged: it changes no status and repeats on every poll.
+- Refusals are not counted. The rate counter is per function instance, and a caller evicted from it when it tracks too many callers can be reported again.
+- The lines were checked on a local standard output (`test/security.e2e-spec.ts` for `rate_limited`; the other lines only through unit tests that read what the logger receives). How Lambda and CloudWatch render them has not been checked.
+
 ## Tests and coverage
 
 Jest 30 runs two kinds of test. The unit tests sit beside the code they test. The end-to-end tests in `test/` start the real application module against a stub of the database, and they are the ones that exercise the controllers, the Lambda handler, `main.ts` and the seed script.
@@ -201,8 +221,8 @@ Result on 2026-12-18:
 
 | Run                                      | Suites | Tests | Statements | Branches | Functions | Lines   |
 | ---------------------------------------- | ------ | ----- | ---------- | -------- | --------- | ------- |
-| `yarn test:cov` (all tests)              | 46     | 404   | 99.24 %    | 95.38 %  | 98.15 %   | 99.83 % |
-| `yarn test:unit --coverage` (unit tests) | 39     | 365   | 89.3 %     | 94.23 %  | 81.56 %   | 89.09 % |
+| `yarn test:cov` (all tests)              | 48     | 431   | 99.43 %    | 95.52 %  | 98.74 %   | 99.84 % |
+| `yarn test:unit --coverage` (unit tests) | 41     | 392   | 90.04 %    | 94.4 %   | 83.26 %   | 89.63 % |
 
 Both runs meet the 80 % threshold. The unit tests alone leave out what only the end-to-end tests run: the application module (`app.module.ts`), `lambda.ts`, `main.ts`, `seed.ts` and most controllers.
 
@@ -215,6 +235,7 @@ The integration tests in `test/integration` check the atomic stock and status wr
 | Ports and adapters  | Keeps business rules apart from AWS and the gateway                                                                                                                                                           | src/application/use-cases/create-transaction.types.ts:25, src/application/use-cases/list-products.ts:7                                                                                                 |
 | Repository          | Data access behind one port per entity                                                                                                                                                                        | src/application/use-cases/list-products.ts:7, src/application/use-cases/get-product.ts:9                                                                                                               |
 | Unit of Work        | Stock, status and delivery change in one atomic write (`CheckoutLedger` port)                                                                                                                                 | src/application/services/claim-submission.types.ts:9, src/application/services/release-reservation.types.ts:6                                                                                          |
+| Decorator           | Records every confirmed ledger write without changing the code that writes                                                                                                                                    | src/application/services/audited-checkout-ledger.ts:32, src/app.module.ts:154                                                                                                                          |
 | Idempotent Receiver | A repeated request does not create or charge twice                                                                                                                                                            | src/application/use-cases/create-transaction.ts:84, src/application/use-cases/create-transaction.ts:117                                                                                                |
 | Result              | Errors as values, chained steps                                                                                                                                                                               | src/application/use-cases/reconcile-transaction.ts:29, src/application/use-cases/create-transaction.ts:43                                                                                              |
 | Adapter             | DynamoDB and gateway calls satisfy the domain ports                                                                                                                                                           | src/adapters/outbound/persistence/checkout-ledger.ts:21, src/adapters/outbound/payment/payment-gateway.ts:61                                                                                           |
@@ -224,13 +245,13 @@ Planned and not built yet: a shared rate limit across function instances.
 
 ## 7. SOLID
 
-| Principle | Status  | How                                                                                                                                                                                                        |
-| --------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| SRP       | APPLIES | Each use case does one operation (reconcile settles one processing transaction, and releases it when nobody submitted it); that operation starts at src/application/use-cases/reconcile-transaction.ts:65. |
-| OCP       | APPLIES | Another gateway or store is a new implementation of a port, with no change to use cases.                                                                                                                   |
-| LSP       | APPLIES | The in-memory doubles satisfy the same ports; test/integration/checkout-ledger.spec.ts:101 describes the ledger contract.                                                                                  |
-| ISP       | APPLIES | The stock ledger is separate from the read repositories.                                                                                                                                                   |
-| DIP       | APPLIES | Use cases depend on ports and import no adapter. The composition root is src/app.module.ts:80; it binds the use cases to the database and gateway adapters.                                                |
+| Principle | Status  | How                                                                                                                                                                                                                                                     |
+| --------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SRP       | APPLIES | Each use case does one operation (reconcile settles one processing transaction, and releases it when nobody submitted it); that operation starts at src/application/use-cases/reconcile-transaction.ts:65.                                              |
+| OCP       | APPLIES | Another gateway or store is a new implementation of a port, with no change to use cases.                                                                                                                                                                |
+| LSP       | APPLIES | The in-memory doubles satisfy the same ports; test/integration/checkout-ledger.spec.ts:101 describes the ledger contract. The audited ledger returns the very result of the ledger it wraps (src/application/services/audited-checkout-ledger.spec.ts). |
+| ISP       | APPLIES | The stock ledger is separate from the read repositories. Each consumer of `AuditLog` depends on the one method it calls (`Pick` in src/application/services/apply-charge.types.ts:12 and src/adapters/inbound/http/rate-limit.guard.ts:20).             |
+| DIP       | APPLIES | Use cases depend on ports and import no adapter. The composition root is src/app.module.ts:80; it binds the use cases to the database and gateway adapters, and wraps the ledger with the audit decorator (line 154).                                   |
 
 Adapters and loaders with more than one step:
 
