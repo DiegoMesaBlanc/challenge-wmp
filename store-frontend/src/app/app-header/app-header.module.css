@@ -31,12 +31,11 @@
 
 /* The lamp of a device that is switched on: the signature of the store. */
 .lamp {
-  width: 0.5rem;
-  height: 0.5rem;
+  width: var(--lamp-size);
+  height: var(--lamp-size);
   background: var(--color-lamp-low);
   border-radius: 50%;
-  box-shadow: 0 0 0 3px
-    color-mix(in srgb, var(--color-lamp-low) 22%, transparent);
+  box-shadow: var(--lamp-halo-low);
 }
 
 @media (min-width: 600px) {

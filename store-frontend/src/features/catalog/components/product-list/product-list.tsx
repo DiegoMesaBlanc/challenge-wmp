@@ -1,9 +1,8 @@
 import { LOAD_STATUS } from '../../../../shared/constants/load-status/load-status';
+import { SKELETON_SLOTS } from '../../constants/skeleton-slots/skeleton-slots';
 import { useProducts } from '../../hooks/use-products/use-products';
 import { ProductCard } from '../product-card/product-card';
 import styles from './product-list.module.css';
-
-const SKELETON_SLOTS = [1, 2, 3];
 
 export const ProductList = () => {
   const { products, status, errorCode, load, select } = useProducts();

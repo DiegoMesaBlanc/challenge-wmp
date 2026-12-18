@@ -1,11 +1,12 @@
 import { formatPrice } from '../../../../shared/format/format-price/format-price';
+import { STOCK_LEVEL } from '../../constants/stock-level/stock-level';
 import { stockLevel } from '../../services/stock-level/stock-level';
 import styles from './product-card.module.css';
 import type { ProductCardProps } from './product-card.types';
 
 export const ProductCard = ({ product, onPay }: ProductCardProps) => {
-  const soldOut = product.stock <= 0;
   const level = stockLevel(product.stock);
+  const soldOut = level === STOCK_LEVEL.OUT;
 
   return (
     <article className={styles.card}>

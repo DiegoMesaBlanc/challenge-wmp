@@ -9,7 +9,7 @@
   box-shadow: var(--shadow-card);
 }
 
-/* The stage the product stands on: the same tone for every product. */
+/* The stage the product stands on, in the tone of the drawings. */
 .stage {
   overflow: hidden;
   background: var(--color-background);
@@ -72,27 +72,24 @@
 }
 
 .lamp {
-  width: 0.5rem;
-  height: 0.5rem;
+  width: var(--lamp-size);
+  height: var(--lamp-size);
   border-radius: 50%;
 }
 
 .ok {
   background: var(--color-lamp-ok);
-  box-shadow: 0 0 0 3px
-    color-mix(in srgb, var(--color-lamp-ok) 22%, transparent);
+  box-shadow: var(--lamp-halo-ok);
 }
 
 .low {
   background: var(--color-lamp-low);
-  box-shadow: 0 0 0 3px
-    color-mix(in srgb, var(--color-lamp-low) 22%, transparent);
+  box-shadow: var(--lamp-halo-low);
 }
 
 .out {
   background: var(--color-lamp-out);
-  box-shadow: 0 0 0 3px
-    color-mix(in srgb, var(--color-lamp-out) 22%, transparent);
+  box-shadow: var(--lamp-halo-out);
 }
 
 .pay {
