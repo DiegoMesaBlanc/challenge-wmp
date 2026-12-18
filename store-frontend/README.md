@@ -2,7 +2,7 @@
 
 Single page app for a small checkout: the customer sees the products with their stock, pays for one of them with a credit card in a modal, and sees the result. It talks to the backend in `store-backend` and to the payment gateway (sandbox): the card is sent to the gateway and never to the backend.
 
-**Status:** the code is complete and covered by the automated tests of section 5. It is not published yet, so there is no frontend address to list. The API address is the `ApiUrl` output of the backend stack, as the backend README explains.
+**Status:** the code is complete and covered by the automated tests of section 5, and it is published at https://store-frontend-test.pages.dev (section 7). The API address is the `ApiUrl` output of the backend stack, as the backend README explains.
 
 ## 1. Requirements and commands
 
@@ -116,4 +116,16 @@ Jest fails the run if the global coverage drops below 80 % in statements, branch
 
 ## 7. Deploy
 
-The app is built to static files (`dist/`) that any static host can serve over HTTPS. The plan is an S3 bucket behind CloudFront, with the fallback to `index.html`. Once it is published and checked, its address will be added here, and the backend setting `AllowedOrigins` will be updated to that address so the browser is allowed to call the API.
+The app is built to static files (`dist/`) that a static host serves over HTTPS. It needs HTTPS because the order id comes from `crypto.randomUUID()`, which browsers offer on secure pages and on localhost, and because the page takes card data.
+
+### Published: Cloudflare Pages
+
+The live site is https://store-frontend-test.pages.dev, on the free plan of Cloudflare Pages. Publishing takes these steps, from this folder:
+
+1. Build with the two settings in the environment or in `.env.local` (section 2). The build stops when one is missing or wrong.
+2. Fill the two origins in the headers file of the build. `store-frontend/public/_headers` holds the security headers, and `__API_ORIGIN__` and `__GATEWAY_ORIGIN__` are placeholders, so no address is committed. Replace them in the copy that the build writes to `dist`, for example with `perl -pi -e 's#__API_ORIGIN__#https://<api host>#; s#__GATEWAY_ORIGIN__#https://<gateway host>#' dist/_headers`.
+3. The first time, create the project: `npx wrangler pages project create store-frontend-test --production-branch main`. The Wrangler version used here handed this command to Workers and stopped, and asked for `--force` to use the Pages path.
+4. Upload: `npx wrangler pages deploy dist --project-name store-frontend-test --branch main`. This needs `npx wrangler login` once.
+5. Add the published origin to `AllowedOrigins` of the backend (comma separated, no path) with `sam deploy`, as the backend README explains. Without it the browser blocks the calls to the API.
+
+The headers file sets a content security policy that limits the page to talking to itself, the API and the gateway, plus HSTS, `nosniff`, no framing, the referrer and permissions policies, and long cache lifetimes for the hashed files in `/assets`. Cloudflare serves the main page for a path that has no file, which is what a single page app needs, as long as the build has no custom not-found page.
