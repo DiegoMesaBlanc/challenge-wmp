@@ -38,7 +38,7 @@ The backend needs a DynamoDB table set to talk to (DynamoDB Local or AWS) and th
 
 ## Tests and coverage
 
-`yarn test:cov` in each project runs the unit tests and writes the coverage report. The frontend fails the run when the global coverage falls below 80 %. The backend writes the same report but does not enforce a threshold. The last figures of each are in the "Tests and coverage" section of its README.
+`yarn test:cov` in each project runs the unit tests and writes the coverage report. Both projects fail the run when the global coverage falls below 80 %. The last figures of each are in the "Tests and coverage" section of its README.
 
 ## Deployment
 
