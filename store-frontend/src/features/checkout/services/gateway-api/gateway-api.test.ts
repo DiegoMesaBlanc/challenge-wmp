@@ -1,14 +1,25 @@
 import { describe, expect, jest, test } from '@jest/globals';
 
-import { ConfigError } from '../../../../shared/config/config-error/config-error';
+import { createHttpClient } from '../../../../shared/api/http-client/http-client';
 import type {
   FetchLike,
   FetchResponse,
 } from '../../../../shared/api/http-client/http-client.types';
 import { createGatewayApi } from './gateway-api';
+import { readGatewayClientOptions } from './gateway-client-options';
 
 const BASE = 'https://gateway.example.com/v1';
 const KEY = 'pub_test_key';
+
+// Built the way the composition root builds it.
+const gatewayWith = (fetchFn: FetchLike) =>
+  createGatewayApi({
+    client: createHttpClient({
+      ...readGatewayClientOptions({ paymentApiUrl: BASE, publicKey: KEY }),
+      fetchFn,
+    }),
+    publicKey: KEY,
+  });
 
 const answer = (status: number, body: unknown): FetchResponse => ({
   ok: status >= 200 && status < 300,
@@ -35,11 +46,7 @@ describe('createGatewayApi', () => {
   test('reads both acceptance tokens of the merchant with the public key', async () => {
     const fetchFn = jest.fn<FetchLike>(async () => answer(200, merchant));
 
-    const acceptance = await createGatewayApi({
-      baseUrl: BASE,
-      publicKey: KEY,
-      fetchFn,
-    }).getAcceptance();
+    const acceptance = await gatewayWith(fetchFn).getAcceptance();
 
     expect(acceptance).toEqual({
       acceptanceToken: 'acc_terms',
@@ -55,11 +62,7 @@ describe('createGatewayApi', () => {
       answer(201, { data: { id: 'tok_1' } }),
     );
 
-    const token = await createGatewayApi({
-      baseUrl: BASE,
-      publicKey: KEY,
-      fetchFn,
-    }).tokenizeCard(card);
+    const token = await gatewayWith(fetchFn).tokenizeCard(card);
 
     expect(token).toBe('tok_1');
     const [url, init] = fetchFn.mock.calls[0];
@@ -77,11 +80,9 @@ describe('createGatewayApi', () => {
     const fetchFn: FetchLike = async () =>
       answer(422, { error: { type: 'INPUT_VALIDATION_ERROR' } });
 
-    await expect(
-      createGatewayApi({ baseUrl: BASE, publicKey: KEY, fetchFn }).tokenizeCard(
-        card,
-      ),
-    ).rejects.toMatchObject({ code: 'GATEWAY_REJECTED', status: 422 });
+    await expect(gatewayWith(fetchFn).tokenizeCard(card)).rejects.toMatchObject(
+      { code: 'GATEWAY_REJECTED', status: 422 },
+    );
   });
 
   test.each([
@@ -90,31 +91,16 @@ describe('createGatewayApi', () => {
   ])('rejects %s', async (_, body) => {
     const fetchFn: FetchLike = async () => answer(200, body);
 
-    await expect(
-      createGatewayApi({
-        baseUrl: BASE,
-        publicKey: KEY,
-        fetchFn,
-      }).getAcceptance(),
-    ).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    await expect(gatewayWith(fetchFn).getAcceptance()).rejects.toMatchObject({
+      code: 'INVALID_RESPONSE',
+    });
   });
 
   test('rejects a card answer with no token id', async () => {
     const fetchFn: FetchLike = async () => answer(201, { data: {} });
 
-    await expect(
-      createGatewayApi({ baseUrl: BASE, publicKey: KEY, fetchFn }).tokenizeCard(
-        card,
-      ),
-    ).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
-  });
-
-  test('refuses a gateway address that is not https', () => {
-    expect(() =>
-      createGatewayApi({
-        baseUrl: 'http://gateway.example.com/v1',
-        publicKey: KEY,
-      }),
-    ).toThrow(ConfigError);
+    await expect(gatewayWith(fetchFn).tokenizeCard(card)).rejects.toMatchObject(
+      { code: 'INVALID_RESPONSE' },
+    );
   });
 });

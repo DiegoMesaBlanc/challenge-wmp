@@ -171,6 +171,20 @@ describe('createHttpClient', () => {
       expect(error).toMatchObject({ code: 'REQUEST_TIMEOUT' });
     });
 
+    test('gives up even when fetch ignores the abort and never answers', async () => {
+      const fetchFn: FetchLike = () => new Promise(() => undefined);
+      const client = createHttpClient({
+        baseUrl: BASE,
+        timeoutMs: 5000,
+        fetchFn,
+      });
+
+      const result = client.get(['x']).catch((error: unknown) => error);
+      await jest.advanceTimersByTimeAsync(5000);
+
+      await expect(result).resolves.toMatchObject({ code: 'REQUEST_TIMEOUT' });
+    });
+
     test('also bounds the reading of an answer body that never ends', async () => {
       const fetchFn: FetchLike = async () => ({
         ok: true,

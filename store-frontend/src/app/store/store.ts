@@ -10,10 +10,12 @@ const rootReducer = combineReducers({
 });
 
 // The services come from the caller, so a test can hand in fakes and only
-// the composition root builds the real clients.
-export const createStore = (services: StoreServices) =>
+// the composition root builds the real clients. The browser state inspector
+// is only for development builds, since the state holds the order's data.
+export const createStore = (services: StoreServices, devTools = false) =>
   configureStore({
     reducer: rootReducer,
+    devTools,
     middleware: (getDefaultMiddleware) =>
       getDefaultMiddleware({ thunk: { extraArgument: services } }),
   });

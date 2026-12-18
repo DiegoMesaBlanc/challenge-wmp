@@ -1,11 +1,11 @@
-import type { FetchLike } from '../../../../shared/api/http-client/http-client.types';
+import type { HttpClient } from '../../../../shared/api/http-client/http-client.types';
 import type { Acceptance } from '../../types/acceptance.types';
 import type { CardInput } from '../../types/card.types';
 
 export interface GatewayApiOptions {
-  readonly baseUrl: string;
+  // Already pointed at the gateway; the composition root builds it.
+  readonly client: HttpClient;
   readonly publicKey: string;
-  readonly fetchFn?: FetchLike;
 }
 
 export interface GatewayApi {

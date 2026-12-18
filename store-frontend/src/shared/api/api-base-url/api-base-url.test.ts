@@ -16,6 +16,15 @@ describe('readApiBaseUrl', () => {
     expect(readApiBaseUrl(value)).toBe(expected);
   });
 
+  test('names the setting that was refused', () => {
+    expect(() =>
+      readApiBaseUrl('http://api.example.com', 'paymentApiUrl'),
+    ).toThrow('paymentApiUrl must use https');
+    expect(() => readApiBaseUrl('http://api.example.com')).toThrow(
+      'VITE_API_URL must use https',
+    );
+  });
+
   test.each([
     ['nothing', undefined],
     ['an empty text', ''],
