@@ -9,7 +9,7 @@ import type { Result } from '../../domain/result/result.types.js';
 export interface ApplyChargeDependencies {
   readonly ledger: CheckoutLedger;
   readonly clock: Clock;
-  readonly auditLog: AuditLog;
+  readonly auditLog: Pick<AuditLog, 'paymentMismatch'>;
 }
 
 export type ApplyCharge = (

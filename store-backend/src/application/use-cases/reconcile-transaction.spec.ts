@@ -14,6 +14,7 @@ import {
 } from '../../testing/fixtures.js';
 import { createInMemoryStore } from '../../testing/in-memory-store.js';
 import { applyCharge } from '../services/apply-charge.js';
+import { auditedCheckoutLedger } from '../services/audited-checkout-ledger.js';
 import { reconcileTransaction } from './reconcile-transaction.js';
 
 const submitted = aReservedTransaction({
@@ -30,13 +31,17 @@ const setup = (stored: Transaction = submitted, charge?: GatewayCharge) => {
   const fake = createFakeGateway();
   if (charge) fake.charges.set(charge.id, charge);
   const clock = createFakeClock();
-  const auditLog = { paymentMismatch: jest.fn<AuditLog['paymentMismatch']>() };
+  const auditLog = {
+    paymentMismatch: jest.fn<AuditLog['paymentMismatch']>(),
+    transition: jest.fn<AuditLog['transition']>(),
+  };
+  const ledger = auditedCheckoutLedger(store.ledger, auditLog);
   const reconcile = reconcileTransaction({
     transactions: store.transactions,
-    ledger: store.ledger,
+    ledger,
     gateway: fake.gateway,
     clock,
-    applyCharge: applyCharge({ ledger: store.ledger, clock, auditLog }),
+    applyCharge: applyCharge({ ledger, clock, auditLog }),
   });
 
   return {
@@ -44,6 +49,7 @@ const setup = (stored: Transaction = submitted, charge?: GatewayCharge) => {
     fake,
     clock,
     auditLog,
+    trail: () => auditLog.transition.mock.calls.map(([entry]) => entry),
     reconcile: () => reconcile(stored),
     stock: () => store.data.products.get('product-1')?.stock,
   };
@@ -83,6 +89,38 @@ describe('reconcileTransaction', () => {
       value: { status: 'ERROR', statusReason: 'NOT_SUBMITTED' },
     });
     expect(stock()).toBe(10);
+  });
+
+  test('leaves the release of an abandoned reservation in the trail', async () => {
+    const { clock, reconcile, trail } = setup(aReservedTransaction());
+    clock.advance(30_001);
+
+    await reconcile();
+
+    expect(trail()).toEqual([
+      {
+        transactionId: 'tx-1',
+        from: 'PROCESSING',
+        to: 'ERROR',
+        reason: 'NOT_SUBMITTED',
+      },
+    ]);
+  });
+
+  test('leaves the approval found at the gateway in the trail, once', async () => {
+    const { reconcile, trail } = setup(submitted, aCharge());
+
+    await reconcile();
+    await reconcile();
+
+    expect(trail()).toEqual([
+      {
+        transactionId: 'tx-1',
+        from: 'PROCESSING',
+        to: 'APPROVED',
+        reason: 'APPROVED',
+      },
+    ]);
   });
 
   test('does not release a reservation claimed in the meantime', async () => {

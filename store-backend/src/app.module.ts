@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { Logger, Module } from '@nestjs/common';
+import { ConsoleLogger, Logger, Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 
 import { RateLimitGuard } from './adapters/inbound/http/rate-limit.guard.js';
@@ -13,6 +13,7 @@ import { ProductsController } from './adapters/inbound/http/products.controller.
 import { StockController } from './adapters/inbound/http/stock.controller.js';
 import { TransactionsController } from './adapters/inbound/http/transactions.controller.js';
 import { createPaymentGateway } from './adapters/outbound/payment/payment-gateway.js';
+import { createAuditLog } from './adapters/outbound/logging/create-audit-log.js';
 import { createCheckoutLedger } from './adapters/outbound/persistence/checkout-ledger.js';
 import type { PersistenceContext } from './adapters/outbound/persistence/persistence.types.js';
 import { createProductRepository } from './adapters/outbound/persistence/product-repository.js';
@@ -52,6 +53,7 @@ import type { Clock } from './domain/ports/clock.js';
 import type { PaymentGateway } from './domain/ports/payment-gateway.js';
 import type { TransactionRepository } from './domain/ports/transaction-repository.js';
 import { applyCharge } from './application/services/apply-charge.js';
+import { auditedCheckoutLedger } from './application/services/audited-checkout-ledger.js';
 import { createTransaction } from './application/use-cases/create-transaction.js';
 import { processPayment } from './application/use-cases/process-payment.js';
 import type { IdGenerator } from './domain/ports/id-generator.js';
@@ -148,16 +150,16 @@ import {
     },
     {
       provide: CHECKOUT_LEDGER,
-      useFactory: createCheckoutLedger,
-      inject: [PERSISTENCE],
+      useFactory: (persistence: PersistenceContext, auditLog: AuditLog) =>
+        auditedCheckoutLedger(createCheckoutLedger(persistence), auditLog),
+      inject: [PERSISTENCE, AUDIT_LOG],
     },
     { provide: CLOCK, useFactory: (): Clock => ({ now: () => new Date() }) },
     {
       provide: AUDIT_LOG,
-      useFactory: (): AuditLog => {
-        const logger = new Logger('Audit');
-        return { paymentMismatch: (details) => logger.warn(details) };
-      },
+      // One JSON object per line, so CloudWatch can filter on its fields.
+      useFactory: (): AuditLog =>
+        createAuditLog(new ConsoleLogger('Audit', { json: true })),
     },
     {
       provide: TRANSACTION_REPOSITORY,

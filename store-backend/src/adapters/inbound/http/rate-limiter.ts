@@ -37,11 +37,14 @@ export const createRateLimiter = (now: () => number): RateLimiter => {
 
       if (current && current.resetsAt > at) {
         if (current.count >= limit) {
+          const firstRefusal = !current.refused;
+          current.refused = true;
           return {
             allowed: false,
             retryAfterSeconds: Math.ceil(
               (current.resetsAt - at) / MS_PER_SECOND,
             ),
+            firstRefusal,
           };
         }
         current.count += 1;
@@ -49,7 +52,7 @@ export const createRateLimiter = (now: () => number): RateLimiter => {
       }
 
       if (!current) makeRoom(at);
-      windows.set(key, { count: 1, resetsAt: at + ttl });
+      windows.set(key, { count: 1, resetsAt: at + ttl, refused: false });
       return { allowed: true };
     },
   };

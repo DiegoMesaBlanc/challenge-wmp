@@ -16,6 +16,7 @@ import {
 } from '../../testing/fixtures.js';
 import { createInMemoryStore } from '../../testing/in-memory-store.js';
 import { applyCharge } from '../services/apply-charge.js';
+import { auditedCheckoutLedger } from '../services/audited-checkout-ledger.js';
 import { processPayment } from './process-payment.js';
 
 const command = {
@@ -37,15 +38,19 @@ const setup = () => {
   });
   const fake = createFakeGateway();
   const clock = createFakeClock();
-  const auditLog = { paymentMismatch: jest.fn<AuditLog['paymentMismatch']>() };
+  const auditLog = {
+    paymentMismatch: jest.fn<AuditLog['paymentMismatch']>(),
+    transition: jest.fn<AuditLog['transition']>(),
+  };
+  const ledger = auditedCheckoutLedger(store.ledger, auditLog);
   const dependencies = {
     transactions: store.transactions,
     customers: store.customers,
-    ledger: store.ledger,
+    ledger,
     gateway: fake.gateway,
     clock,
     ids: createFakeIds(),
-    applyCharge: applyCharge({ ledger: store.ledger, clock, auditLog }),
+    applyCharge: applyCharge({ ledger, clock, auditLog }),
   };
 
   return {
@@ -55,6 +60,7 @@ const setup = () => {
     dependencies,
     pay: processPayment(dependencies),
     stock: () => store.data.products.get('product-1')?.stock,
+    trail: () => auditLog.transition.mock.calls.map(([entry]) => entry),
     releases: () => store.calls.filter((call) => call === 'release').length,
   };
 };
@@ -62,6 +68,58 @@ const setup = () => {
 const busy = { ok: false, error: { code: 'SERVICE_BUSY' } };
 
 describe('processPayment', () => {
+  test('leaves the trail of an approved purchase, in order and with no personal data', async () => {
+    const { fake, pay, trail } = setup();
+    fake.respond({ kind: 'ACCEPTED', charge });
+
+    await pay(command);
+
+    expect(trail()).toEqual([
+      {
+        transactionId: 'tx-1',
+        from: 'PENDING',
+        to: 'PROCESSING',
+        reason: 'STOCK_RESERVED',
+      },
+      {
+        transactionId: 'tx-1',
+        from: 'PROCESSING',
+        to: 'PROCESSING',
+        reason: 'SUBMISSION_CLAIMED',
+      },
+      {
+        transactionId: 'tx-1',
+        from: 'PROCESSING',
+        to: 'APPROVED',
+        reason: 'APPROVED',
+      },
+    ]);
+    for (const entry of trail()) {
+      expect(Object.keys(entry).sort()).toEqual([
+        'from',
+        'reason',
+        'to',
+        'transactionId',
+      ]);
+    }
+  });
+
+  test('leaves the trail of a declined purchase, ending in the release', async () => {
+    const { fake, pay, trail } = setup();
+    fake.respond({
+      kind: 'ACCEPTED',
+      charge: { ...charge, status: 'DECLINED' },
+    });
+
+    await pay(command);
+
+    expect(trail().map(({ to, reason }) => `${to}:${reason}`)).toEqual([
+      'PROCESSING:STOCK_RESERVED',
+      'PROCESSING:SUBMISSION_CLAIMED',
+      'DECLINED:DECLINED',
+    ]);
+  });
+
   test('settles an approved charge, keeps the unit and assigns the delivery', async () => {
     const { store, fake, pay, stock } = setup();
     fake.respond({ kind: 'ACCEPTED', charge });

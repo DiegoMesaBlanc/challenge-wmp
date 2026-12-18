@@ -1,4 +1,11 @@
-import { afterAll, beforeAll, describe, expect, test } from '@jest/globals';
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  jest,
+  test,
+} from '@jest/globals';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Server } from 'node:http';
@@ -62,16 +69,51 @@ describe('Public URL protection (e2e)', () => {
     },
   );
 
-  test('limits the writes of one caller', async () => {
+  test('limits the writes of one caller and reports the first refusal once', async () => {
+    const written: string[] = [];
+    const write = jest
+      .spyOn(process.stdout, 'write')
+      .mockImplementation((chunk) => {
+        written.push(String(chunk));
+        return true;
+      });
     const statuses: number[] = [];
-    for (let attempt = 0; attempt < 12; attempt += 1) {
-      statuses.push((await request(server()).post('/transactions')).status);
+    try {
+      for (let attempt = 0; attempt < 12; attempt += 1) {
+        statuses.push((await request(server()).post('/transactions')).status);
+      }
+      await request(server())
+        .post('/transactions')
+        .expect(429, { error: { code: 'RATE_LIMITED' } });
+    } finally {
+      write.mockRestore();
     }
 
     expect(statuses.filter((status) => status === 400)).toHaveLength(10);
     expect(statuses.slice(10)).toEqual([429, 429]);
-    await request(server())
-      .post('/transactions')
-      .expect(429, { error: { code: 'RATE_LIMITED' } });
+
+    // Three refusals in one window leave one entry: a whole JSON line.
+    const refusals = written
+      .flatMap((chunk) => chunk.split('\n'))
+      .filter((line) => line.startsWith('{'))
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter(
+        (entry) =>
+          (entry.message as { event?: string } | undefined)?.event ===
+          'rate_limited',
+      );
+    expect(refusals).toHaveLength(1);
+    expect(refusals[0]).toMatchObject({
+      level: 'warn',
+      context: 'Audit',
+      message: {
+        event: 'rate_limited',
+        route: expect.stringMatching(/^TransactionsController\./) as unknown,
+      },
+    });
+    expect(Object.keys(refusals[0]?.message as object).sort()).toEqual([
+      'event',
+      'route',
+    ]);
   });
 });

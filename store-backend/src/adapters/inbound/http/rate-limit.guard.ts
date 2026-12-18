@@ -1,8 +1,10 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
 
+import { AUDIT_LOG } from '../../../app.tokens.js';
+import type { AuditLog } from '../../../domain/ports/audit-log.js';
 import { RATE_LIMIT_KEY } from './rate-limit.decorators.js';
 import { READ_LIMIT } from './rate-limits.js';
 import { createRateLimiter } from './rate-limiter.js';
@@ -12,7 +14,11 @@ import type { RateLimit } from './rate-limiter.types.js';
 export class RateLimitGuard implements CanActivate {
   private readonly limiter = createRateLimiter(Date.now);
 
-  constructor(private readonly reflector: Reflector) {}
+  constructor(
+    private readonly reflector: Reflector,
+    @Inject(AUDIT_LOG)
+    private readonly auditLog: Pick<AuditLog, 'rateLimited'>,
+  ) {}
 
   canActivate(context: ExecutionContext): boolean {
     const targets = [context.getHandler(), context.getClass()];
@@ -25,10 +31,14 @@ export class RateLimitGuard implements CanActivate {
     const http = context.switchToHttp();
     const request = http.getRequest<Request>();
     // A route has its own count, so reading never uses up the writes.
-    const key = `${request.ip ?? 'unknown'}|${context.getClass().name}.${context.getHandler().name}`;
+    const route = `${context.getClass().name}.${context.getHandler().name}`;
+    const key = `${request.ip ?? 'unknown'}|${route}`;
 
     const decision = this.limiter.hit(key, limit);
     if (decision.allowed) return true;
+
+    // The address stays out of the trail: it names the route only.
+    if (decision.firstRefusal) this.auditLog.rateLimited({ route });
 
     http
       .getResponse<Response>()

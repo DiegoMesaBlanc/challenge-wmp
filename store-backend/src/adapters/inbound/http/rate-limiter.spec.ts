@@ -15,6 +15,7 @@ describe('createRateLimiter', () => {
     expect(limiter.hit('a', limit)).toEqual({
       allowed: false,
       retryAfterSeconds: 45,
+      firstRefusal: true,
     });
   });
 
@@ -55,5 +56,30 @@ describe('createRateLimiter', () => {
 
     expect(limiter.hit('caller-0', once)).toEqual({ allowed: true });
     expect(limiter.hit('caller-5000', once)).toMatchObject({ allowed: false });
+  });
+
+  test('flags only the first refusal of a key in a window', () => {
+    let time = 0;
+    const limiter = createRateLimiter(() => time);
+    limiter.hit('a', limit);
+    limiter.hit('a', limit);
+
+    expect(limiter.hit('a', limit)).toMatchObject({ firstRefusal: true });
+    expect(limiter.hit('a', limit)).toMatchObject({ firstRefusal: false });
+    expect(limiter.hit('a', limit)).toMatchObject({ firstRefusal: false });
+
+    // Another key has its own flag.
+    limiter.hit('b', limit);
+    limiter.hit('b', limit);
+    expect(limiter.hit('b', limit)).toMatchObject({ firstRefusal: true });
+
+    // A new window reports its first refusal again.
+    time = 60_000;
+    limiter.hit('a', limit);
+    limiter.hit('a', limit);
+    expect(limiter.hit('a', limit)).toMatchObject({
+      allowed: false,
+      firstRefusal: true,
+    });
   });
 });
