@@ -24,7 +24,7 @@ yarn format:check
 
 ## 2. Settings
 
-One setting, read when the app starts (in development) or when it is built (in production):
+Two settings, read when the app starts (in development) or when it is built (in production):
 
 | Name                   | Meaning                                                   |
 | ---------------------- | --------------------------------------------------------- |
@@ -37,9 +37,9 @@ The card is sent to the address the backend names as its gateway, so the app onl
 
 To use the deployed backend instead of the local one, put its address in the same `.env.local` (the `ApiUrl` output that the backend README tells how to read) and start `yarn dev` again, because Vite reads the file when it starts. A deployed API only answers the browsers whose origin is in its `AllowedOrigins` setting, so `http://localhost:5173` has to be listed there.
 
-The value is checked before anything is drawn. The app refuses to start, leaving the page empty and writing the reason in the browser console (for example `VITE_API_URL is not set`), when the value is missing, is not a valid address, uses plain `http` for a host other than `localhost` or `127.0.0.1`, carries a user name or password, or carries a query or a fragment. A build for a real site must therefore point at an `https` address.
+The values are checked before anything is drawn. Each value is rejected when it is missing, is not a valid address, uses plain `http` for a host other than `localhost` or `127.0.0.1`, carries a user name or password, or carries a query or a fragment. A build for a real site must therefore point at `https` addresses. In development the page then shows which setting is wrong and does not start, and a production build stops with the same message.
 
-For a deployed backend, read the address with the command in the deploy section of the backend README and pass it when building, for example `VITE_API_URL=<api address> yarn build`.
+For a deployed backend, read the address with the command in the deploy section of the backend README and put it in `.env.local` together with the gateway origin, as above, before `yarn build`: the build reads the same file and stops when a setting is missing or wrong.
 
 Nothing secret lives in the frontend. The gateway's public key and address are not in the code either: the backend serves them in `GET /checkout/config` together with the fees, and the app asks for them when the checkout opens.
 
@@ -67,23 +67,28 @@ The state is written as actions, reducer and selectors in separate files (`*.act
 ### The payment
 
 1. Opening the checkout asks the backend for the fees, the gateway address and the gateway public key.
-2. Paying first creates the transaction in the backend (`POST /transactions`, with an id made in the browser).
-3. The app asks the gateway for the two acceptance tokens the payment needs, and sends the card to the gateway only, which answers with a token. The card never goes to the backend.
-4. The token goes to the backend (`POST /transactions/:id/payment`). The backend charges the card and decides the status. The browser never sends a payment status.
-5. If the bank is still working, the app asks for the transaction (`GET /transactions/:id`) up to 10 times, 2 seconds apart.
-6. The final status replaces the form with the result: approved, declined, voided or failed, with the product, the total and the order number, which is the transaction id.
+2. The customer fills in the form and moves to a review step that reads the order back: the product with both fees and the total, the card brand and its last four digits (never the security code), the installments, the contact and the delivery address. "Edit details" goes back to the form with everything still typed, and nothing is sent until "Pay" is pressed.
+3. Paying first creates the transaction in the backend (`POST /transactions`, with an id made in the browser).
+4. The app asks the gateway for the two acceptance tokens the payment needs, and sends the card to the gateway only, which answers with a token. The card never goes to the backend.
+5. The token goes to the backend (`POST /transactions/:id/payment`). The backend charges the card and decides the status. The browser never sends a payment status.
+6. If the bank is still working, the app asks for the transaction (`GET /transactions/:id`) up to 10 times, 2 seconds apart.
+7. The final status replaces the form with the result: approved, declined, voided or failed, with the product, the total and the order number, which is the transaction id.
 
 Going back to the products after a payment was tried, or after one failed, asks for the list again, so the stock shown is the current one. After a declined or failed payment the customer can start again with another card.
 
-Failures are never retried by themselves, with one exception: when the answer to the payment call is lost (a timeout, a network error or an answer the app cannot read), the app asks the backend once for the transaction and shows what it says, because the payment may have gone through. A failed step shows a sentence that says what happened, never the raw error code: with a "Try again" button when asking again can help, and with "Back to products" when it cannot, as when the product ran out of stock. A payment still in the bank's hands shows "Check again", and closing the window at that point warns first and shows the order number. The only repeated calls are the bounded status checks above. A purchase that was created and not paid is reused when the same order is sent again, and the transaction id is picked once per order and sent again if the answer to its creation is lost, so a retry does not leave a trail of transactions. Every call has a timeout: 25 seconds for the backend and 20 for the gateway.
+Failures are never retried by themselves, with one exception: when the answer to the payment call is lost (a timeout, a network error or an answer the app cannot read), the app asks the backend once for the transaction and shows what it says, because the payment may have gone through. A failed step shows a sentence that says what happened, never the raw error code: with a "Try again" button when asking again can help, and with "Back to products" when it cannot, as when the product ran out of stock. A payment still in the bank's hands shows "Check again", and closing the window at that point warns first and shows the order number. The same warning appears when the answer to the payment and the lookup of the transaction were both lost, because nobody knows then whether the card was charged. The only repeated calls are the bounded status checks above. A purchase that was created and not paid is reused when the same order is sent again, and the transaction id is picked once per order and sent again if the answer to its creation is lost, so a retry does not leave a trail of transactions. Every call has a timeout: 25 seconds for the backend and 20 for the gateway.
 
 ### What the browser keeps
 
-Only the id of the transaction and the id of the product, under the key `store.checkout.progress` in `localStorage`. After a refresh the app reads the transaction from the backend and shows the form again or the result. The card data (the number, the expiry, the security code and the name on the card) is kept in memory only: in the form while it is typed, and in the payment function while the payment runs, which sends it to the gateway. It is not put in the store, in any action or in the browser storage, and it is gone when the form is removed, that is when the result is shown or the modal is closed.
+Only the id of the transaction and the id of the product, under the key `store.checkout.progress` in `localStorage`. After a refresh the app reads the transaction from the backend and shows the form again or the result. The card data (the number, the expiry, the security code and the name on the card) is kept in memory only: in the form while it is typed, in the state of the checkout modal from the review step until the modal is closed or a new purchase is started (so "Edit details" can bring it back), and in the payment function while the payment runs, which sends it to the gateway. It is not put in the store, in any action or in the browser storage.
 
 ### The form
 
-Contact, delivery and card fields, and a list for the installments (1, 3, 6, 12, 24 or 36), each with its own message. The card number is grouped by four while it is typed, the expiry gets its slash, and the brand (Visa or Mastercard) is shown from the first digits. The rules are one zod schema (`checkout-form.schema.ts`): the card number has to pass the check digit, the card cannot be expired, and the lengths of the contact and delivery fields, the email rule, the phone rule and the installments limit are the ones the backend enforces, so what passes here is not refused there. The card fields have their own limits (13 to 19 digits, 3 or 4 digits for the security code, 5 to 50 characters for the name on the card), because the card never reaches the backend. Outer spaces are removed before the form is checked and sent.
+The button of the form is "Review order", and the payment is made from the review step that follows it. The fields are the contact, delivery and card fields, and a list for the installments (1, 3, 6, 12, 24 or 36), each with its own message. The card number is grouped by four while it is typed, the expiry gets its slash, and the brand (Visa or Mastercard) is shown from the first digits. The rules are one zod schema (`checkout-form.schema.ts`): the card number has to pass the check digit, the card cannot be expired, and the lengths of the contact and delivery fields, the email rule, the phone rule and the installments limit are the ones the backend enforces, so what passes here is not refused there. The card fields have their own limits (13 to 19 digits, 3 or 4 digits for the security code, 5 to 50 characters for the name on the card), because the card never reaches the backend. Outer spaces are removed before the form is checked and sent.
+
+### Failure messages
+
+Every failure of a call is turned into one sentence by `src/shared/api/describe-error/error-descriptions.ts`, and the raw code is not shown. These are the failure codes it knows. Failures where asking again can help, so the form stays and the button says "Try again": `NETWORK_ERROR`, `REQUEST_TIMEOUT`, `INVALID_RESPONSE`, `SERVICE_BUSY`, `RATE_LIMITED`, `VALIDATION_FAILED`, `INTERNAL_ERROR`, `UNKNOWN_ERROR` and `GATEWAY_REJECTED` (the gateway did not accept the card). Failures where asking again cannot help, so the form is replaced by "Back to products": `OUT_OF_STOCK`, `PRODUCT_NOT_FOUND`, `GATEWAY_NOT_ALLOWED`, `CUSTOMER_NOT_FOUND`, `DELIVERY_NOT_FOUND`, `ROUTE_NOT_FOUND`, `TRANSACTION_NOT_FOUND` and `IDEMPOTENCY_CONFLICT`. A code that is not in these lists gets the general sentence and counts as one where asking again can help.
 
 ## 5. Tests and coverage
 
@@ -92,11 +97,11 @@ yarn test
 yarn test:cov
 ```
 
-Jest fails the run if the global coverage drops below 80 % in statements, branches, functions or lines. The last run of `yarn test:cov`: 28 suites and 287 tests passed, with
+Jest fails the run if the global coverage drops below 80 % in statements, branches, functions or lines. The last run of `yarn test:cov`: 29 suites and 313 tests passed, with
 
 | Statements | Branches | Functions | Lines   |
 | ---------- | -------- | --------- | ------- |
-| 98.97 %    | 95.92 %  | 98.24 %   | 99.44 % |
+| 99 %       | 96.15 %  | 98.29 %   | 99.46 % |
 
 `src/main.tsx` is left out of the coverage on purpose: it only reads the settings and draws the app or the page that names a wrong setting. The wiring it uses (`create-app-store`) and the settings check are covered. The tests sit next to the code they test, and cover the logic (formatting and rules of the form, card brand, API readers, the HTTP client, the reducers and thunks, the polling and its limits) and the screens through Testing Library.
 

@@ -75,7 +75,7 @@ const setup = (overrides: Partial<CheckoutApi> = {}) => {
   return { ...view, onClose, createTransaction, pay, user: userEvent.setup() };
 };
 
-const fillAndSend = async (user: ReturnType<typeof userEvent.setup>) => {
+const fillForm = async (user: ReturnType<typeof userEvent.setup>) => {
   const values: Record<string, string> = {
     'Card number': '4242424242424242',
     'Expiry (MM/YY)': '1299',
@@ -91,6 +91,17 @@ const fillAndSend = async (user: ReturnType<typeof userEvent.setup>) => {
   for (const [label, text] of Object.entries(values)) {
     await user.type(screen.getByLabelText(label), text);
   }
+};
+
+// Fills the form and moves to the step that reads the order back.
+const fillAndReview = async (user: ReturnType<typeof userEvent.setup>) => {
+  await fillForm(user);
+  await user.click(screen.getByRole('button', { name: 'Review order' }));
+};
+
+// Goes through the review and pays.
+const fillAndSend = async (user: ReturnType<typeof userEvent.setup>) => {
+  await fillAndReview(user);
   await user.click(screen.getByRole('button', { name: /^Pay / }));
 };
 
@@ -101,7 +112,7 @@ describe('CheckoutModal', () => {
     expect(await screen.findByText('Base fee')).toBeInTheDocument();
     expect(screen.getByText('Delivery fee')).toBeInTheDocument();
     expect(screen.getByText('Total')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Pay / })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Review order' })).toBeEnabled();
   });
 
   test('offers to ask for the fees again when they could not be loaded', async () => {
@@ -119,6 +130,61 @@ describe('CheckoutModal', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText('Base fee')).toBeInTheDocument();
+  });
+
+  test('reads the order back before paying and sends nothing until the customer pays', async () => {
+    const { user, pay, createTransaction } = setup();
+    await screen.findByText('Base fee');
+
+    await fillAndReview(user);
+
+    expect(
+      screen.getByRole('heading', { name: 'Review your order' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Visa ending in 4242')).toBeInTheDocument();
+    expect(screen.getByText(/Calle 1 # 2-3/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /^Pay COP\s202,900$/ }),
+    ).toBeEnabled();
+    expect(screen.queryByText(/987/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Card number')).not.toBeInTheDocument();
+    expect(createTransaction).not.toHaveBeenCalled();
+    expect(pay).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: /^Pay / }));
+
+    await waitFor(() => expect(pay).toHaveBeenCalledTimes(1));
+  });
+
+  test('does not leave the form for the review while a field is wrong', async () => {
+    const { user } = setup();
+    await screen.findByText('Base fee');
+
+    await user.click(screen.getByRole('button', { name: 'Review order' }));
+
+    expect(
+      screen.queryByRole('heading', { name: 'Review your order' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Card number')).toBeInTheDocument();
+  });
+
+  test('goes back from the review to the form with everything typed still there', async () => {
+    const { user, pay } = setup();
+    await screen.findByText('Base fee');
+    await fillAndReview(user);
+
+    await user.click(screen.getByRole('button', { name: 'Edit details' }));
+
+    expect(screen.getByLabelText('Card number')).toHaveValue(
+      '4242 4242 4242 4242',
+    );
+    expect(screen.getByLabelText('Address')).toHaveValue('Calle 1 # 2-3');
+    await user.clear(screen.getByLabelText('Address'));
+    await user.type(screen.getByLabelText('Address'), 'Carrera 9 # 8-7');
+    await user.click(screen.getByRole('button', { name: 'Review order' }));
+
+    expect(screen.getByText(/Carrera 9 # 8-7/)).toBeInTheDocument();
+    expect(pay).not.toHaveBeenCalled();
   });
 
   test('sends the payment with the card number as digits and shows the result', async () => {
@@ -215,6 +281,43 @@ describe('CheckoutModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  test('warns before closing when the answer to the payment and the lookup were both lost', async () => {
+    const { user, onClose } = setup({
+      pay: async () => {
+        throw new ApiError('REQUEST_TIMEOUT');
+      },
+      getTransaction: async () => {
+        throw new ApiError('NETWORK_ERROR');
+      },
+    });
+    await screen.findByText('Base fee');
+    await fillAndSend(user);
+    await screen.findByText('The server took too long to answer.');
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText('Order number: tx-1')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Leave anyway' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('closes without a warning when the payment failed in a way that charged nothing', async () => {
+    const { user, onClose } = setup({
+      pay: async () => {
+        throw new ApiError('SERVICE_BUSY');
+      },
+    });
+    await screen.findByText('Base fee');
+    await fillAndSend(user);
+    await screen.findByText(/The service is busy right now/);
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Order number/)).not.toBeInTheDocument();
+  });
+
   test('asks again for a payment that is still being processed', async () => {
     const getTransaction = jest
       .fn<CheckoutApi['getTransaction']>()
@@ -229,7 +332,8 @@ describe('CheckoutModal', () => {
     expect(
       await screen.findByText('Your payment is still being processed.'),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText('Card number')).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Pay / })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Edit details' })).toBeDisabled();
 
     getTransaction.mockResolvedValue(transaction('APPROVED'));
     await user.click(screen.getByRole('button', { name: 'Check again' }));
@@ -273,7 +377,7 @@ describe('CheckoutModal', () => {
     await store.dispatch(restoreCheckout('tx-1'));
 
     expect(screen.getByLabelText('Card number')).toBeEnabled();
-    expect(screen.getByRole('button', { name: /^Pay / })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Review order' })).toBeEnabled();
   });
 
   test('leaves the result through the button to go back to the products', async () => {
@@ -300,7 +404,7 @@ describe('CheckoutModal', () => {
 
     expect(screen.getByLabelText('Card number')).toHaveValue('');
     expect(screen.getByLabelText('Card number')).toBeEnabled();
-    expect(screen.getByRole('button', { name: /^Pay / })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Review order' })).toBeEnabled();
   });
 
   test.each([

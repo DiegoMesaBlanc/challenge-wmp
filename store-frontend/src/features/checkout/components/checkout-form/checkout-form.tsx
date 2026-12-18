@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 
-import { CARD_BRAND } from '../../constants/card-brand/card-brand';
+import { CARD_BRAND_LOGO } from '../../constants/card-brand-logo/card-brand-logo';
 import {
   EMPTY_CHECKOUT_FORM,
   INSTALLMENT_OPTIONS,
@@ -13,7 +13,6 @@ import {
   formatExpiry,
 } from '../../services/checkout-form/format-card-input';
 import { trimFormValues } from '../../services/checkout-form/to-payment-request';
-import type { CardBrand } from '../../types/card-brand.types';
 import type {
   CheckoutFormErrors,
   CheckoutFormValues,
@@ -25,20 +24,13 @@ import type {
   TextFieldOptions,
 } from './checkout-form.types';
 
-const BRAND_LOGO: Record<CardBrand, { src: string; name: string }> = {
-  [CARD_BRAND.VISA]: { src: '/images/cards/visa.svg', name: 'Visa' },
-  [CARD_BRAND.MASTERCARD]: {
-    src: '/images/cards/mastercard.svg',
-    name: 'Mastercard',
-  },
-};
-
 export const CheckoutForm = ({
   disabled,
   submitLabel,
+  initialValues = EMPTY_CHECKOUT_FORM,
   onSubmit,
 }: CheckoutFormProps) => {
-  const [values, setValues] = useState<CheckoutFormValues>(EMPTY_CHECKOUT_FORM);
+  const [values, setValues] = useState<CheckoutFormValues>(initialValues);
   const [errors, setErrors] = useState<CheckoutFormErrors>({});
   const brand = detectCardBrand(values.cardNumber);
 
@@ -90,8 +82,8 @@ export const CheckoutForm = ({
           {brand ? (
             <img
               className={styles.brand}
-              src={BRAND_LOGO[brand].src}
-              alt={BRAND_LOGO[brand].name}
+              src={CARD_BRAND_LOGO[brand].src}
+              alt={CARD_BRAND_LOGO[brand].name}
               width={48}
               height={32}
             />

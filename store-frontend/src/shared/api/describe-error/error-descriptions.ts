@@ -44,6 +44,23 @@ export const ERROR_DESCRIPTIONS = {
       'The payment service is not the one this site is set up for. Your card was not used.',
     retryable: false,
   },
+  GATEWAY_REJECTED: {
+    message:
+      'The payment service did not accept the card. Check the card data or use another card.',
+    retryable: true,
+  },
+  CUSTOMER_NOT_FOUND: {
+    message: 'We could not find the contact details of this order.',
+    retryable: false,
+  },
+  DELIVERY_NOT_FOUND: {
+    message: 'We could not find the delivery details of this order.',
+    retryable: false,
+  },
+  ROUTE_NOT_FOUND: {
+    message: 'The server does not know this request. Reload the page.',
+    retryable: false,
+  },
   TRANSACTION_NOT_FOUND: {
     message: 'We could not find this order.',
     retryable: false,

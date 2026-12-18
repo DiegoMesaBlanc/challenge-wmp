@@ -6,6 +6,8 @@ export interface CheckoutFormProps {
   // True while a payment runs or is being checked: nothing can be changed or sent.
   readonly disabled: boolean;
   readonly submitLabel: string;
+  // What the fields start with: empty, or what was typed before coming back to edit.
+  readonly initialValues?: CheckoutFormValues;
   // Receives the values already checked and without outer spaces.
   readonly onSubmit: (values: CheckoutFormValues) => void;
 }

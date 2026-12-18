@@ -5,12 +5,15 @@ import { LOAD_STATUS } from '../../../../shared/constants/load-status/load-statu
 import { formatPrice } from '../../../../shared/format/format-price/format-price';
 import { CHECKOUT_ERROR } from '../../constants/checkout-error/checkout-error';
 import { PAYMENT_RESULT_COPY } from '../../constants/payment-result/payment-result';
+import { UNCERTAIN_OUTCOME_CODES } from '../../constants/uncertain-outcome/uncertain-outcome';
 import { TRANSACTION_STATUS } from '../../constants/transaction-status/transaction-status';
 import { useCheckout } from '../../hooks/use-checkout/use-checkout';
 import { orderTotal } from '../../services/checkout-form/order-total';
 import { toPaymentRequest } from '../../services/checkout-form/to-payment-request';
+import type { CheckoutFormValues } from '../../types/checkout-form.types';
 import { CheckoutForm } from '../checkout-form/checkout-form';
 import { CloseIcon } from '../close-icon/close-icon';
+import { OrderConfirmation } from '../order-confirmation/order-confirmation';
 import { OrderSummary } from '../order-summary/order-summary';
 import { PaymentResult } from '../payment-result/payment-result';
 import styles from './checkout-modal.module.css';
@@ -32,6 +35,10 @@ export const CheckoutModal = ({ product, onClose }: CheckoutModalProps) => {
   } = useCheckout();
 
   const [leaving, setLeaving] = useState(false);
+  // What the form accepted, kept in memory only so the customer can review it
+  // and come back to edit it. It is dropped when a purchase starts over.
+  const [values, setValues] = useState<CheckoutFormValues>();
+  const [reviewing, setReviewing] = useState(false);
 
   const running = status === LOAD_STATUS.LOADING;
   const stillProcessing = errorCode === CHECKOUT_ERROR.STILL_PROCESSING;
@@ -49,20 +56,37 @@ export const CheckoutModal = ({ product, onClose }: CheckoutModalProps) => {
 
   const description = describeError(errorCode);
   // A payment the bank has not answered yet may still be charged, and closing
-  // forgets its order number, so the customer is told before leaving.
-  const unanswered =
-    transaction?.status === TRANSACTION_STATUS.PROCESSING && !running
-      ? transaction
+  // forgets its order number, so the customer is told before leaving. The same
+  // goes for a pay call whose answer was lost when the transaction could not be
+  // asked for either: nobody knows whether the card was charged.
+  const waitingForBank =
+    transaction?.status === TRANSACTION_STATUS.PROCESSING && !running;
+  const answerLost =
+    !running &&
+    errorCode !== undefined &&
+    UNCERTAIN_OUTCOME_CODES.has(errorCode) &&
+    (transaction === undefined ||
+      transaction.status === TRANSACTION_STATUS.PENDING);
+  const unansweredOrder = waitingForBank
+    ? transaction?.id
+    : answerLost
+      ? transactionId
       : undefined;
   const handleClose = () => {
-    if (unanswered && !leaving) {
+    if (unansweredOrder && !leaving) {
       setLeaving(true);
       return;
     }
     onClose();
   };
 
-  const submitLabel = (total: number) => {
+  const startAgain = () => {
+    setValues(undefined);
+    setReviewing(false);
+    startOver();
+  };
+
+  const payLabel = (total: number) => {
     if (running) return 'Processing payment…';
     if (errorCode && !stillProcessing) return 'Try again';
     return `Pay ${formatPrice(total, product.currency)}`;
@@ -76,7 +100,7 @@ export const CheckoutModal = ({ product, onClose }: CheckoutModalProps) => {
           copy={copy}
           productName={product.name}
           onBack={onClose}
-          onRetry={startOver}
+          onRetry={startAgain}
         />
       );
     }
@@ -102,13 +126,13 @@ export const CheckoutModal = ({ product, onClose }: CheckoutModalProps) => {
     return (
       <>
         <OrderSummary product={product} fees={config.fees} />
-        {leaving && unanswered ? (
+        {leaving && unansweredOrder ? (
           <div className={`${styles.banner} ${styles.waiting}`} role="alert">
             <p>
               If you leave now, you will not see the result of this payment
               here.
             </p>
-            <p className={styles.detail}>Order number: {unanswered.id}</p>
+            <p className={styles.detail}>Order number: {unansweredOrder}</p>
             <div className={styles.actions}>
               <button
                 type="button"
@@ -157,11 +181,25 @@ export const CheckoutModal = ({ product, onClose }: CheckoutModalProps) => {
           </div>
         ) : null}
         {description.retryable || !errorCode ? (
-          <CheckoutForm
-            disabled={locked}
-            submitLabel={submitLabel(orderTotal(product, config.fees))}
-            onSubmit={(values) => pay(toPaymentRequest(values, product.id))}
-          />
+          reviewing && values ? (
+            <OrderConfirmation
+              values={values}
+              payLabel={payLabel(orderTotal(product, config.fees))}
+              disabled={locked}
+              onEdit={() => setReviewing(false)}
+              onPay={() => pay(toPaymentRequest(values, product.id))}
+            />
+          ) : (
+            <CheckoutForm
+              disabled={locked}
+              submitLabel="Review order"
+              initialValues={values}
+              onSubmit={(accepted) => {
+                setValues(accepted);
+                setReviewing(true);
+              }}
+            />
+          )
         ) : null}
       </>
     );
